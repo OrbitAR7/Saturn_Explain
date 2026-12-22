@@ -116,7 +116,7 @@ class Enceladus extends ChapterBase {
       this.paint();
       if (this.bestWanted && !this.held) this.toBest();
     };
-    this.moon ??= makeEnceladus(S, app.scene.renderer);
+    this.moon ??= makeEnceladus(S);
     add(this.moon);
     add(this.plume);
     this.lines = {

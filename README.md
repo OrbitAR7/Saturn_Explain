@@ -64,10 +64,11 @@ python export/python/export_chapters.py
 - Chapter 6's map assumes the spin axis is held upright. The 3D Hyperion is free to tip over, so its dots leave the map's curves. A switch holds it upright for comparison.
 - The Hyperion shape and orbit values are the ones from the 1984 paper.
 - Nothing here is an ephemeris. Except for the swap dates in chapter 4, the positions don't belong to a calendar date.
-- Saturn, its rings and the moons are drawn by code. The ring edges, the flattening and the moons' overall shapes are measured. The cloud bands, craters and pits are invented.
+- Enceladus's surface is a [Cassini map](https://science.nasa.gov/photojournal/color-maps-of-enceladus-2014/) (NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute), shown in grey. Its small shadows come from the original photos, so they don't follow the Sun in the scene.
+- Saturn, its rings and the other moons are drawn by code. The ring edges, the flattening and the moons' overall shapes are measured. The cloud bands and the other moons' craters are invented.
 
 Sources for every number are linked in each chapter. Credits are in [ATTRIBUTION.md](ATTRIBUTION.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except the Enceladus map, which is credited in [ATTRIBUTION.md](ATTRIBUTION.md).

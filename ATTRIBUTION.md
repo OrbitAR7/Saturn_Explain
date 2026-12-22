@@ -2,7 +2,13 @@
 
 ## Pictures
 
-There are no photographs or downloaded textures. Saturn, its rings, Enceladus, Hyperion, Janus, Epimetheus and the stars are drawn by the code in `src/scene/`.
+Enceladus wears a real map: [Color Maps of Enceladus, 2014 (PIA18435)](https://science.nasa.gov/photojournal/color-maps-of-enceladus-2014/), made from Cassini images.
+
+Credit: NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute.
+
+The original colours are stronger than the eye would see, so `src/assets/enceladus.webp` keeps only light and dark, at 4096 × 2048 pixels. The map is used under the [JPL image use policy](https://www.jpl.nasa.gov/jpl-image-use-policy) and is not covered by this repository's MIT license. NASA and JPL do not endorse this project.
+
+Saturn, its rings, Hyperion, Janus, Epimetheus and the stars are drawn by the code in `src/scene/`.
 
 ## Data
 

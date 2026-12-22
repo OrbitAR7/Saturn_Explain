@@ -188,7 +188,7 @@ export function aboutPanel(): HTMLElement {
   <h3>What is computed</h3>
   <p>The orbits, the maps and the values under “Right now” are computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each chapter leaves out is written under its sources.</p>
   <h3>The pictures</h3>
-  <p>Saturn, its rings and the moons are drawn by code, without photographs. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets, craters and cracks are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
+  <p>Enceladus wears a <a href="https://science.nasa.gov/photojournal/color-maps-of-enceladus-2014/" target="_blank" rel="noopener">map made from Cassini images</a>, shown in grey (NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute). Its small shadows come from the photos. Saturn, its rings and the other moons are drawn by code. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and the other moons' craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
   <h3>Keys</h3>
   <ul>
     <li><kbd>Space</kbd> play or pause</li>
