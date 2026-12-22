@@ -136,6 +136,7 @@ function bandTexture(): THREE.DataTexture {
 
 const COMMON = /* glsl */ `
 uniform vec3 sun;
+uniform vec3 eye;
 uniform sampler2D ringMap;
 const float RIN = ${(R_IN * KM).toFixed(4)};
 const float ROUT = ${(R_OUT * KM).toFixed(4)};
@@ -147,17 +148,18 @@ float ringTau(float r) {
 }`;
 
 const BODY_VS = /* glsl */ `
+uniform vec3 eye;
 varying vec3 vP;
 varying vec3 vN;
 varying vec3 vV;
 varying vec3 vO;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vP = w.xyz;
+  // everything is worked out in Saturn's own axes, so the planet can be moved, tilted and scaled
+  vP = position;
   vO = position;
-  vN = normalize(mat3(modelMatrix) * normal);
-  vV = cameraPosition - w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vN = normal;
+  vV = eye - position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
 const BODY_FS = /* glsl */ `
@@ -202,9 +204,8 @@ void main() {
 const RING_VS = /* glsl */ `
 varying vec3 vP;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vP = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vP = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
 const RING_FS = /* glsl */ `
@@ -221,7 +222,7 @@ void main() {
   float w = max(0.16, 0.9 * fwidth(r));
   float f = exp(-pow((r - ${(RINGS.f * KM).toFixed(4)}) / w, 2.0));
   tau += 0.10 * f * 0.16 / w;
-  vec3 v = normalize(cameraPosition - vP);
+  vec3 v = normalize(eye - vP);
   float mu = max(abs(v.y), 0.03);
   float mu0 = abs(sun.y);
   float alpha = 1.0 - exp(-tau / mu);
@@ -247,10 +248,30 @@ void main() {
   gl_FragColor = vec4(gl_FragColor.rgb, alpha);
 }`;
 
-/** Saturn as an oblate spheroid with its rings, each casting its shadow on the other. */
-export function makeSaturn(): THREE.Group {
-  const ringMap = ringProfile();
-  const shared = { sun: { value: SUN }, ringMap: { value: ringMap } };
+/**
+ * Saturn as an oblate spheroid with its rings, each casting its shadow on the other. `light`
+ * must be called after the group is moved, turned or scaled, and `look` before each frame.
+ */
+export class SaturnBody extends THREE.Group {
+  private readonly shared = { sun: { value: SUN.clone() }, eye: { value: new THREE.Vector3() }, ringMap: { value: ringProfile() } };
+
+  constructor() {
+    super();
+    this.add(...saturnMeshes(this.shared));
+  }
+
+  light(): void {
+    this.shared.sun.value.copy(SUN).applyQuaternion(turn.copy(this.quaternion).invert());
+  }
+
+  look(camera: THREE.Camera): void {
+    this.worldToLocal(this.shared.eye.value.copy(camera.position));
+  }
+}
+
+const turn = new THREE.Quaternion();
+
+function saturnMeshes(shared: Record<string, THREE.IUniform>): THREE.Mesh[] {
   const geo = new THREE.SphereGeometry(1, 192, 128);
   geo.scale(SATURN.rEq * KM, SATURN.rPol * KM, SATURN.rEq * KM);
   // normals of the spheroid, not of the sphere it was made from
@@ -271,9 +292,7 @@ export function makeSaturn(): THREE.Group {
   );
   rings.name = 'rings';
   rings.renderOrder = 1;
-  const g = new THREE.Group();
-  g.add(body, rings);
-  return g;
+  return [body, rings];
 }
 
 /**

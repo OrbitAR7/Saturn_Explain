@@ -22,8 +22,13 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const UP = new THREE.Vector3(0, 1, 0);
+const side = new THREE.Vector3();
+const toEye = new THREE.Vector3();
+
 /**
- * A soft glowing band lying in the ring plane, along points that can change every frame.
+ * A soft glowing band along points that can change every frame. It lies flat in the plane with
+ * normal `up` (the ring plane unless told otherwise), or faces the viewer if `eye` is given.
  * One strip of triangles, so nothing overlaps itself and the colour stays true.
  */
 export class Ribbon {
@@ -51,22 +56,20 @@ export class Ribbon {
   }
 
   /** n points (xyz), with a half-width (scene units) and an opacity for each. */
-  set(pts: ArrayLike<number>, n: number, color: THREE.Color, width: (i: number) => number, alpha: (i: number) => number): void {
+  set(pts: ArrayLike<number>, n: number, color: THREE.Color, width: (i: number) => number, alpha: (i: number) => number, view: { up?: THREE.Vector3; eye?: THREE.Vector3 } = {}): void {
     n = Math.min(n, this.capacity);
     const p = this.pos.array as Float32Array;
     const t = this.tint.array as Float32Array;
     for (let i = 0; i < n; i++) {
       const a = 3 * Math.max(0, i - 1);
       const b = 3 * Math.min(n - 1, i + 1);
-      let nx = pts[b + 2]! - pts[a + 2]!;
-      let nz = -(pts[b]! - pts[a]!);
-      const w = width(i) / (Math.hypot(nx, nz) || 1);
-      nx *= w;
-      nz *= w;
       const x = pts[3 * i]!;
       const y = pts[3 * i + 1]!;
       const z = pts[3 * i + 2]!;
-      p.set([x - nx, y, z - nz, x + nx, y, z + nz], 6 * i);
+      side.set(pts[b]! - pts[a]!, pts[b + 1]! - pts[a + 1]!, pts[b + 2]! - pts[a + 2]!);
+      side.cross(view.eye ? toEye.set(view.eye.x - x, view.eye.y - y, view.eye.z - z) : (view.up ?? UP));
+      side.multiplyScalar(width(i) / (side.length() || 1));
+      p.set([x - side.x, y - side.y, z - side.z, x + side.x, y + side.y, z + side.z], 6 * i);
       const o = alpha(i);
       t.set([color.r, color.g, color.b, o, color.r, color.g, color.b, o], 8 * i);
     }

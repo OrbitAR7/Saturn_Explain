@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Labels } from './labels';
 import { setLineResolution } from './lines';
-import { makeSaturn, SUN } from './saturnBody';
+import { SaturnBody, SUN } from './saturnBody';
 
 export function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -25,7 +25,7 @@ export class Scene {
   readonly controls: OrbitControls;
   readonly labels: Labels;
   readonly world = new THREE.Group();
-  readonly saturn = makeSaturn();
+  readonly saturn = new SaturnBody();
   width = 1;
   height = 1;
   /** pixels on the right that a panel covers; the picture is centred in what is left */
@@ -49,8 +49,6 @@ export class Scene {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 4;
-    this.controls.maxDistance = 2600;
     this.controls.zoomSpeed = 0.8;
     // on phones one finger scrolls the page when it moves vertically
     if (small) canvas.style.touchAction = 'pan-y';
@@ -64,6 +62,17 @@ export class Scene {
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
+  }
+
+  /** Puts Saturn somewhere, and sets how near and far the camera may go. Each chapter calls this first. */
+  setStage(o: { position?: THREE.Vector3; scale?: number; tilt?: THREE.Quaternion; near: number; far: number }): void {
+    this.saturn.position.copy(o.position ?? ZERO);
+    this.saturn.scale.setScalar(o.scale ?? 1);
+    this.saturn.quaternion.copy(o.tilt ?? LEVEL);
+    this.saturn.updateMatrixWorld(true);
+    this.saturn.light();
+    this.controls.minDistance = o.near;
+    this.controls.maxDistance = o.far;
   }
 
   setInset(right: number): void {
@@ -122,11 +131,14 @@ export class Scene {
       if (a >= 1) this.flight = null;
     }
     this.controls.update();
+    this.saturn.look(this.camera);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height, this.insetRight);
   }
 }
 
+const ZERO = new THREE.Vector3();
+const LEVEL = new THREE.Quaternion();
 const sphA = new THREE.Spherical();
 const sphB = new THREE.Spherical();
 

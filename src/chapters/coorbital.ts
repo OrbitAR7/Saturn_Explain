@@ -199,6 +199,7 @@ class Coorbital implements Chapter {
 
   enter(app: App): void {
     this.app = app;
+    app.scene.setStage({ near: 4, far: 2600 });
     if (!this.worker) {
       this.worker = new Worker(new URL('../worker/moons.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<Chunk>) => {

@@ -1,0 +1,471 @@
+import * as THREE from 'three';
+import type { App } from '../app/App';
+import type { ReadoutRow } from '../app/types';
+import { ShapeMap } from '../map/ShapeMap';
+import { ramp, type RGB } from '../map/MapCanvas';
+import { DAYS, ellipse, fly, RE, REAL_FIELD, tiltAt, type Flight } from '../physics/enceladus';
+import { planeAxes, type Orbit } from '../physics/kepler';
+import { flattening } from '../physics/kozai';
+import { ENCELADUS } from '../physics/moons';
+import { makeEnceladus, makePlume } from '../scene/enceladusBody';
+import { FatLine } from '../scene/lines';
+import { marker, pulse } from '../scene/markers';
+import { Ribbon } from '../scene/ribbon';
+import { duration, num } from '../ui/format';
+import { segmented, slider, type Binding } from '../ui/widgets';
+import type { Grid, Job } from '../worker/lifetimes.worker';
+import { ChapterBase, DEG } from './base';
+import { GLYPHS } from './glyphs';
+
+const COLOR = '#ffc56e';
+const ELLIPSE = '#8fe0ff';
+/** scene units per Enceladus radius (1 unit = 10 km) */
+const S = RE / 10;
+/** longest flight followed, days */
+const LONGEST = 20;
+/** days between samples of a flight */
+const DT = 1 / 720;
+const TRAIL = 700;
+/** Saturn as seen from Enceladus, drawn at a tenth of its distance and size */
+const NEARER = 10;
+
+/** Colours for days to impact: deep red for hours, pale blue for weeks. */
+const DAYS_RAMP: RGB[] = [
+  [54, 14, 14],
+  [120, 34, 24],
+  [196, 84, 40],
+  [240, 160, 74],
+  [250, 224, 160],
+  [128, 196, 196],
+  [54, 134, 150],
+];
+const daysColor = (d: number): RGB => ramp(DAYS_RAMP, Math.log(1 + 2.2 * Math.max(0, d)) / Math.log(1 + 2.2 * LONGEST));
+
+type Frame = 'turning' | 'still';
+
+class Enceladus extends ChapterBase {
+  id = 'enceladus';
+  title = 'Enceladus lets nothing stay';
+  glyph = GLYPHS.enceladus;
+  body = [
+    'Enceladus is a small moon with an ocean under its ice, so people want a spacecraft in orbit around it. The trouble is Saturn, 238,000 km away and five million times heavier.',
+    'Start on a round orbit 48 km up, tilted by 65°. Saturn’s pull stretches it a little more on every lap. The orbit keeps its size and turns <b>from round to oval</b>, until its low point is underground.',
+    'The map shows every starting shape for this size and tilt: round in the middle, more oval towards the rim. The colour is <b>how long the spacecraft lasts</b>. <b>Drag the point</b> to pick another start.',
+  ];
+  beats = [
+    { id: 'crash', label: 'Round start, 65°' },
+    { id: 'best', label: 'The best start at 65°' },
+    { id: 'polar', label: 'Over the poles' },
+    { id: 'low', label: 'A low tilt survives' },
+  ];
+  rates = [
+    { days: 0.02, label: '29 min/s' },
+    { days: 0.08, label: '2 h/s' },
+    { days: 0.25, label: '6 h/s' },
+    { days: 1, label: '1 d/s' },
+  ];
+  sources = [
+    { text: 'Enceladus’s mass, size and orbit: JPL', href: 'https://ssd.jpl.nasa.gov/sats/' },
+    { text: 'Its uneven gravity (J2, C22): Iess et al. 2014', href: 'https://doi.org/10.1126/science.1250551' },
+  ];
+  limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Included are Enceladus’s own J2 and C22, left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. Thin curves are the averaged theory.';
+
+  readonly map: ShapeMap;
+  private a = 300;
+  private tilt = 65 * DEG;
+  private start = { x: 0, y: 0 };
+  private flight: Flight | null = null;
+  private frameKind: Frame = 'turning';
+  private worker: Worker | null = null;
+  private job = 0;
+  private grid: Grid | null = null;
+  private bestWanted = false;
+  private crashed = false;
+  private lines!: { ellipse: FatLine; trail: Ribbon; future: FatLine };
+  private readonly plume = makePlume(S);
+  private readonly craft = marker(COLOR, 0.034, 1);
+  private readonly hit = marker('#ff6a3c', 0.09, 1);
+  private readonly ring = pulse('#ff9a6a');
+  private readonly buf = new Float32Array(3 * 6000);
+  private moon: THREE.Mesh | null = null;
+
+  constructor() {
+    super();
+    this.map = new ShapeMap(
+      {
+        title: 'How long does each start last?',
+        tag: 'Each point is a full flight, computed in your browser. The picture sharpens as more flights finish.',
+        region: 'Map of starting orbits',
+        aria: 'Map of starting orbit shapes around Enceladus, coloured by days until impact. Drag the point, or use the arrow keys, to pick a start.',
+      },
+      { drag: (x, y) => this.hold(...this.map.toShape(x, y)), drop: () => this.release() },
+      this.buttons(
+        ['Round start', () => this.launch(0, 0), () => this.start.x === 0 && this.start.y === 0],
+        ['Longest-lived', () => this.toBest(), () => this.bestWanted],
+        ['Fly it again', () => this.launch(this.start.x, this.start.y), () => false],
+      ),
+    );
+  }
+
+  protected build(app: App, add: <T extends THREE.Object3D | { object: THREE.Object3D; dispose(): void }>(o: T) => T): void {
+    app.scene.setStage({ near: 40, far: 900 });
+    this.worker = new Worker(new URL('../worker/lifetimes.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<Grid>) => {
+      if (e.data.id !== this.job) return;
+      this.grid = e.data;
+      this.paint();
+      if (this.bestWanted && !this.held) this.toBest();
+    };
+    this.moon ??= makeEnceladus(S, app.scene.renderer);
+    add(this.moon);
+    add(this.plume);
+    this.lines = {
+      future: add(new FatLine(6000, { color: '#7d5f3a', width: 1 })),
+      ellipse: add(new FatLine(181, { color: ELLIPSE, width: 2.2 })),
+      trail: add(new Ribbon(TRAIL, 1)),
+    };
+    for (const l of Object.values(this.lines)) l.object.renderOrder = 3;
+    add(this.craft);
+    add(this.hit);
+    add(this.ring);
+    app.scene.labels.add('spacecraft', () => (this.craft.visible ? this.craft.position : null), 'probe', { place: 'above', radius: () => 1 });
+    app.scene.labels.add('impact', () => (this.hit.visible ? this.hit.position : null), 'small', { place: 'below', radius: () => 1.5 });
+  }
+
+  protected override leave(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.grid = null;
+  }
+
+  // ----- runs -------------------------------------------------------------------------------
+
+  /** A new orbit size or tilt: recolour the map. */
+  private setup(a: number, tilt: number): void {
+    if (this.grid && a === this.a && tilt === this.tilt) return;
+    this.a = a;
+    this.tilt = tilt;
+    this.grid = null;
+    this.job++;
+    this.worker?.postMessage({ id: this.job, setup: { a, tilt }, field: REAL_FIELD, extent: this.rim, horizon: LONGEST } satisfies Job);
+    this.paint();
+  }
+
+  /** eccentricity at which the low point touches the ground */
+  private get rim(): number {
+    return 1 - RE / this.a;
+  }
+
+  private paint(): void {
+    const g = this.grid;
+    const rim = this.rim;
+    const n = g?.n ?? 0;
+    const cell = (i: number, j: number) => {
+      const d = g!.days[j * n + i]!;
+      return Number.isNaN(d) ? 0 : Math.min(LONGEST, d);
+    };
+    this.map.setup({
+      K: Math.cos(this.tilt) ** 2,
+      J: flattening(ENCELADUS.gm, ENCELADUS.j2, RE, (2 * Math.PI) / (ENCELADUS.period * 86400), this.a),
+      rim,
+      rimText: `rim: eccentricity ${num(rim, 2)}, low point at the ground`,
+      legend: { title: 'days to impact', stops: [`${LONGEST}+`, '5', '1', '0'].map((t) => [t, daysColor(parseFloat(t))]) },
+      paintOver: (x, y) => {
+        if (!g) return [26, 20, 18];
+        // smooth between the four flights around this place
+        const u = Math.max(0, Math.min(n - 1.001, ((x + 1) / 2) * (n - 1)));
+        const v = Math.max(0, Math.min(n - 1.001, ((y + 1) / 2) * (n - 1)));
+        const [i, j] = [Math.floor(u), Math.floor(v)];
+        const [f, h] = [u - i, v - j];
+        return daysColor((cell(i, j) * (1 - f) + cell(i + 1, j) * f) * (1 - h) + (cell(i, j + 1) * (1 - f) + cell(i + 1, j + 1) * f) * h);
+      },
+    });
+  }
+
+  private run(x: number, y: number): void {
+    this.start = { x, y };
+    this.flight = fly(x, y, { a: this.a, tilt: this.tilt }, REAL_FIELD, LONGEST, DT);
+    this.app!.day = 0;
+    this.crashed = false;
+    this.hideCard();
+  }
+
+  private launch(x: number, y: number): void {
+    this.bestWanted = false;
+    this.run(x, y);
+    this.play();
+  }
+
+  private toBest(): void {
+    this.bestWanted = true;
+    const g = this.grid;
+    if (!g) return;
+    let best = -1;
+    let at = 0;
+    g.days.forEach((d, k) => {
+      if (Number.isNaN(d) || d < best) return;
+      // among equals, the one nearest to round
+      const off = (q: number) => Math.hypot((q % g.n) - (g.n - 1) / 2, Math.floor(q / g.n) - (g.n - 1) / 2);
+      if (d > best || off(k) < off(at)) {
+        best = d;
+        at = k;
+      }
+    });
+    const place = (q: number) => this.rim * ((2 * q) / (g.n - 1) - 1);
+    const [x, y] = [place(at % g.n), place(Math.floor(at / g.n))];
+    if (x === this.start.x && y === this.start.y && this.app!.day > 0) return;
+    this.launch(x, y);
+    this.bestWanted = true;
+  }
+
+  private hold(x: number, y: number): void {
+    this.held = true;
+    this.beatId = null;
+    this.bestWanted = false;
+    this.run(x, y);
+  }
+
+  private release(): void {
+    this.held = false;
+    this.play();
+    this.app!.notify();
+  }
+
+  beat(id: string): void {
+    this.beatId = id;
+    this.app!.rate = id === 'low' ? 0.25 : 0.08;
+    const tilt = { crash: 65, best: 65, polar: 90, low: 30 }[id]! * DEG;
+    this.setup(300, tilt);
+    this.launch(0, 0);
+    if (id === 'best') this.toBest();
+    this.look(id === 'low' ? 'side' : 'orbit');
+  }
+
+  override rateScale(): number {
+    if (this.held || this.crashed) return 0;
+    // the last lap in slow motion
+    const left = this.flight ? this.flight.impact - this.app!.day : 9;
+    return left < 0.12 ? 0.35 : 1;
+  }
+
+  // ----- camera -----------------------------------------------------------------------------
+
+  private cam: 'orbit' | 'side' | 'south' = 'orbit';
+  cameraViews = [
+    { label: 'Orbit', go: () => this.look('orbit') },
+    { label: 'Over the top', go: () => this.look('side') },
+    { label: 'South pole', go: () => this.look('south') },
+  ];
+
+  private look(c: 'orbit' | 'side' | 'south'): void {
+    this.cam = c;
+    this.frameView();
+  }
+
+  protected frameView(duration = 1.8): void {
+    const r = (this.a / 10) * 1.32;
+    if (this.cam === 'orbit') this.view(4, 13, r, duration);
+    else if (this.cam === 'side') this.view(20, 52, r, duration);
+    else this.view(-24, -34, r, duration);
+  }
+
+  private view(az: number, up: number, r: number, duration: number): void {
+    this.flyTo(az * DEG, up * DEG, this.fit(r), undefined, duration);
+  }
+
+  // ----- drawing ----------------------------------------------------------------------------
+
+  /** Direction away from Saturn in the scene, turned by the moon's own motion in the still frame. */
+  private spin(day: number): number {
+    return FACING + (this.frameKind === 'still' ? day / DAYS : 0);
+  }
+
+  private put(st: ArrayLike<number>, k: number, spin: number, out: THREE.Vector3): THREE.Vector3 {
+    const c = Math.cos(spin);
+    const s = Math.sin(spin);
+    const x = st[k]! * S;
+    const y = st[k + 1]! * S;
+    return out.set(x * c - y * s, st[k + 2]! * S, -(x * s + y * c));
+  }
+
+  protected update(app: App): void {
+    const L = this.lines;
+    const f = this.flight!;
+    const day = Math.min(app.day, f.impact, (f.n - 1) * DT);
+    if (this.held) app.day = 0;
+    app.dayLimit = Math.min(f.impact, LONGEST - 2 * DT);
+    const i = Math.min(f.n - 1, Math.floor(day / DT));
+    const j = Math.min(f.n - 1, i + 1);
+    const u = day / DT - i;
+    const spin = this.spin(day);
+    const past = f.impact !== Infinity && day >= f.impact - 1e-9;
+
+    for (let k = 0; k < 6; k++) now[k] = f.states[6 * i + k]! * (1 - u) + f.states[6 * j + k]! * u;
+    if (past && f.end) now.set(f.end);
+    // a straight line between samples cuts inside the arc by under 10 m
+    this.put(now, 0, spin, this.craft.position);
+    this.craft.visible = !past;
+    this.moon!.rotation.y = spin;
+    const away = spin + Math.PI;
+    this.note(`Enceladus and the orbit are to scale, and Saturn has its true size in the sky.${this.frameKind === 'turning' ? ' The sunlight is held still in this view.' : ''}`);
+    app.scene.saturn.position.set(Math.cos(away), 0, -Math.sin(away)).multiplyScalar(ENCELADUS.a / 10 / NEARER);
+    app.scene.saturn.scale.setScalar(100 / NEARER);
+
+    // where it has been
+    let n = 0;
+    if (!this.held)
+      for (let q = 0; q < TRAIL; q++) {
+        const k = i - q;
+        if (k < 0) break;
+        this.put(f.states, 6 * k, this.frameKind === 'still' ? this.spin(k * DT) : spin, tmp).toArray(this.buf, 3 * n++);
+      }
+    if (n) this.craft.position.toArray(this.buf, 0);
+    const g = (q: number) => 1 - q / Math.max(1, n - 1);
+    L.trail.set(this.buf, n, tint.set(COLOR), (q) => 0.12 + 0.5 * g(q), (q) => 0.85 * g(q) ** 1.1, { eye: app.scene.camera.position });
+
+    // where it will go, while choosing
+    L.future.visible = this.held;
+    if (this.held) {
+      const m = Math.min(6000, f.n, Math.ceil(3 / DT));
+      for (let k = 0; k < m; k++) this.put(f.states, 6 * k, this.frameKind === 'still' ? this.spin(k * DT) : spin, tmp).toArray(this.buf, 3 * k);
+      L.future.set(this.buf, m);
+    }
+
+    // the ellipse it is on at this moment
+    const o = ellipse(now);
+    this.drawEllipse(o, spin);
+    const low = o.a * (1 - o.e) < 1;
+    L.ellipse.material.color.set(low ? '#ff8a5c' : ELLIPSE);
+
+    this.hit.visible = this.ring.visible = false;
+    if (f.end && (past || this.held)) {
+      const at = this.held ? (this.frameKind === 'still' ? this.spin(f.impact) : spin) : spin;
+      this.put(f.end, 0, at, this.hit.position);
+      this.hit.visible = true;
+    }
+    if (past && !this.crashed && !this.held) {
+      this.crashed = true;
+      this.crashAt = performance.now();
+      this.map.pulse();
+      this.showCard(f.impact > 0.1 ? `Impact after ${num(f.impact, 1)} days` : 'Impact on the first lap', `Its size never changed. Its shape did: eccentricity ${num(Math.hypot(this.start.x, this.start.y), 2)} at the start, ${num(o.e, 2)} at the end.`);
+    }
+    if (this.crashed) {
+      const age = (performance.now() - this.crashAt) / 1400;
+      this.ring.visible = age < 1;
+      this.ring.position.copy(this.hit.position);
+      this.ring.scale.setScalar(0.03 + 0.3 * age);
+      this.ring.material.opacity = Math.max(0, 1 - age);
+    }
+    if (f.impact === Infinity && app.day >= app.dayLimit - 1e-6 && !this.held && !this.crashed) {
+      this.crashed = true;
+      this.crashAt = -1e9;
+      this.showCard(`Still up after ${LONGEST} days`, 'At this tilt Saturn’s pull swings the shape back and forth without letting it grow.');
+    }
+
+    const shape = { x: o.e * Math.cos(o.w), y: o.e * Math.sin(o.w) };
+    this.map.draw(
+      this.held ? this.start : shape,
+      null,
+      (q) => {
+        const k = i - q * 2;
+        if (k < 0) return null;
+        const e = ellipse(f.states.subarray(6 * k, 6 * k + 6));
+        return [e.e * Math.cos(e.w), e.e * Math.sin(e.w)];
+      },
+      330,
+      COLOR,
+      this.held,
+    );
+    this.map.setCaption(this.caption());
+  }
+  private crashAt = 0;
+
+  /** The present ellipse; its angles are measured from the direction away from Saturn at this moment. */
+  private drawEllipse(o: Orbit, spin: number): void {
+    const { p, q } = planeAxes(o.i, o.w, o.node);
+    const b = Math.sqrt(1 - o.e * o.e);
+    for (let k = 0; k <= 180; k++) {
+      const E = (k / 90) * Math.PI;
+      const x = o.a * (Math.cos(E) - o.e);
+      const y = o.a * b * Math.sin(E);
+      for (let m = 0; m < 3; m++) pt[m] = x * p[m]! + y * q[m]!;
+      this.put(pt, 0, spin, tmp).toArray(this.buf, 3 * k);
+    }
+    this.lines.ellipse.set(this.buf, 181);
+  }
+
+  private caption(): string {
+    const f = this.flight!;
+    const life = f.impact === Infinity ? `stays up for all ${LONGEST} days` : f.impact < 0.1 ? 'hits on the first lap' : `hits after ${num(f.impact, 1)} days`;
+    if (this.held) return `This start ${life}.`;
+    if (this.crashed) return f.impact === Infinity ? 'Still in orbit.' : 'The shape reached the rim: impact.';
+    if (!this.grid) return 'Flying every start on the map…';
+    return `${this.start.x || this.start.y ? 'This start' : 'Round start: it'} ${life}.`;
+  }
+
+  // ----- panel ------------------------------------------------------------------------------
+
+  override controls(_app: App, b: Binding[]): HTMLElement[] {
+    const change = (a: number, tilt: number) => {
+      this.beatId = null;
+      this.setup(a, tilt);
+      const r = Math.hypot(this.start.x, this.start.y);
+      const k = r > 0.98 * this.rim ? (0.98 * this.rim) / r : 1;
+      this.launch(this.start.x * k, this.start.y * k);
+      this.app!.notify();
+    };
+    return [
+      slider('Tilt against the equator', 0, 180, 1, () => Math.round(this.tilt / DEG), (v) => change(this.a, v * DEG), (v) => `${num(v)}°`, b, 'Above 90° it goes round backwards.').root,
+      slider('Average height', 30, 150, 1, () => Math.round(this.a - RE), (v) => change(v === 48 ? 300 : RE + v, this.tilt), (v) => `${num(v)} km`, b).root,
+      segmented<Frame>(
+        'Point of view',
+        [
+          ['turning', 'Turning with Enceladus'],
+          ['still', 'Not turning'],
+        ],
+        () => this.frameKind,
+        (v) => {
+          this.frameKind = v;
+          this.app!.notify();
+        },
+        b,
+      ),
+    ];
+  }
+
+  readout(): ReadoutRow[] {
+    const o = ellipse(now);
+    const height = (Math.hypot(now[0]!, now[1]!, now[2]!) - 1) * RE;
+    const low = (o.a * (1 - o.e) - 1) * RE;
+    const f = this.flight!;
+    return [
+      { label: 'Height now', value: `${num(Math.max(0, height), 1)} km`, tag: 'live', color: COLOR },
+      { label: 'Lowest point of this lap', value: low > 0 ? `${num(low, 1)} km` : 'underground', tag: 'live', color: ELLIPSE },
+      { label: 'Eccentricity', value: num(o.e, 3), tag: 'live' },
+      { label: 'Tilt', value: `${num(o.i / DEG, 1)}°`, tag: 'live' },
+      { label: 'Time to impact', value: f.impact === Infinity ? `over ${LONGEST} d` : duration(Math.max(0, f.impact - this.app!.day)), tag: 'live' },
+    ];
+  }
+
+  clock(app: App): { label: string; value: string } {
+    return { label: 'T+ ', value: duration(app.day) };
+  }
+
+  frameName(): string {
+    return this.frameKind === 'turning' ? 'Turning with Enceladus, Saturn stays put' : 'Not turning, Saturn goes round every 33 hours';
+  }
+
+  describe(): string {
+    const o = ellipse(now);
+    return `Enceladus with Saturn large in the sky behind it. A spacecraft orbits at an average height of ${num(this.a - RE)} kilometres, tilted by ${num(tiltAt(o.e, this.tilt) / DEG)} degrees. Its orbit has eccentricity ${num(o.e, 2)}. ${this.flight!.impact === Infinity ? 'It stays up.' : `It hits the surface after ${num(this.flight!.impact, 1)} days.`}`;
+  }
+}
+
+/** the direction away from Saturn, seen in the scene: Saturn stands behind and a little to the right */
+const FACING = -114 * DEG;
+const now = new Float64Array(6);
+const pt = new Float64Array(3);
+const tmp = new THREE.Vector3();
+const tint = new THREE.Color();
+
+export const enceladusChapter = () => new Enceladus();

@@ -62,8 +62,9 @@ export const eccentricity = (o: Planar) => Math.hypot(o.ex, o.ey);
 export const semiMajor = (o: Planar) => (o.h * o.h) / o.gm / (1 - o.ex * o.ex - o.ey * o.ey);
 export const periapsis = (o: Planar) => (o.h * o.h) / o.gm / (1 + eccentricity(o));
 
-/** True longitude after moving on by dt from true longitude th (closed orbits, h > 0). */
+/** True longitude after moving on by dt from true longitude th (closed orbits, either way round). */
 export function planarAdvance(o: Planar, th: number, dt: number): number {
+  if (o.h < 0) return -planarAdvance({ gm: o.gm, h: -o.h, ex: o.ex, ey: -o.ey }, -th, dt);
   const e = eccentricity(o);
   const w = Math.atan2(o.ey, o.ex);
   const n = Math.sqrt(o.gm / semiMajor(o) ** 3);

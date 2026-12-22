@@ -19,6 +19,16 @@ describe('two-body motion', () => {
     });
   });
 
+  it('runs the other way round as a mirror image', () => {
+    const back = planarFrom(GM, x0, -y0, u0, -v0);
+    const a = planarAt(orbit, planarAdvance(orbit, 0.4, 5e4));
+    const b = planarAt(back, planarAdvance(back, -0.4, 5e4));
+    expect(back.h).toBeCloseTo(-orbit.h, 3);
+    expect(b.x).toBeCloseTo(a.x, 4);
+    expect(b.y).toBeCloseTo(-a.y, 4);
+    expect(b.v).toBeCloseTo(-a.v, 9);
+  });
+
   it('has a velocity that traces a circle, also in the SciPy run', () => {
     const c = circleOf(orbit);
     for (const r of ref.states) expect(Math.hypot(r[2]! - c.cx, r[3]! - c.cy) / c.radius).toBeCloseTo(1, 10);

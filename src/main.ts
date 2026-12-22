@@ -8,7 +8,10 @@ import './styles/app.css';
 import { App } from './app/App';
 import { isChapter } from './app/types';
 import { coorbitalChapter } from './chapters/coorbital';
+import { enceladusChapter } from './chapters/enceladus';
 import { GLYPHS } from './chapters/glyphs';
+import { hodographChapter } from './chapters/hodograph';
+import { rosetteChapter } from './chapters/rosette';
 import { h, setText } from './ui/dom';
 import { aboutPanel, BriefingPanel, StageOverlays, TopBar } from './ui/shell';
 
@@ -30,9 +33,9 @@ function mount(): void {
   root.append(stage);
   const app = new App(stage);
   app.chapters.push(
-    { id: 'hodograph', title: 'The hidden circle', glyph: GLYPHS.hodograph },
-    { id: 'rosette', title: 'The rosette', glyph: GLYPHS.rosette },
-    { id: 'enceladus', title: 'Enceladus', glyph: GLYPHS.enceladus },
+    hodographChapter(),
+    rosetteChapter(),
+    enceladusChapter(),
     coorbitalChapter(),
     { id: 'kozai', title: 'Tilt for shape', glyph: GLYPHS.kozai },
     { id: 'hyperion', title: 'Hyperion', glyph: GLYPHS.hyperion },
