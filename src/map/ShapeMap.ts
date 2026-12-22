@@ -2,17 +2,17 @@ import { edge, F } from '../physics/kozai';
 import { CREAM, line, MapCanvas, mix, ramp, type MapEvents, type MapSpec, type RGB } from './MapCanvas';
 
 const WARM: RGB[] = [
-  [255, 220, 150],
-  [228, 146, 84],
-  [156, 78, 62],
-  [82, 40, 48],
-  [34, 20, 30],
+  [214, 200, 172],
+  [186, 163, 132],
+  [146, 124, 104],
+  [104, 91, 83],
+  [68, 64, 62],
 ];
 const COOL: RGB[] = [
-  [20, 42, 56],
-  [30, 84, 100],
-  [74, 150, 160],
-  [170, 224, 220],
+  [66, 80, 87],
+  [92, 113, 121],
+  [128, 151, 156],
+  [172, 189, 188],
 ];
 
 export interface Legend {
@@ -77,7 +77,7 @@ export class ShapeMap extends MapCanvas {
         if (Number.isNaN(s)) return null;
         const over = this.paintOver?.(x, y);
         let c: readonly number[] = over ?? (s < 0 ? ramp(COOL, -s) : ramp(WARM, s ** 0.8));
-        const dim = over ? 1 : 0.66;
+        const dim = over ? 1 : 0.82;
         c = [c[0]! * dim, c[1]! * dim, c[2]! * dim];
         const gap = s < 0 ? 0.25 : 1 / 8;
         const ok = Number.isFinite(slope);
@@ -94,7 +94,7 @@ export class ShapeMap extends MapCanvas {
     g.arc(cx, cy, s, 0, 7);
     g.stroke();
     // rings of equal eccentricity
-    g.font = '500 10px "IBM Plex Mono", monospace';
+    g.font = '11px "IBM Plex Sans", sans-serif';
     const step = [0.02, 0.05, 0.1, 0.2, 0.25].find((v) => rim / v <= 5.01) ?? 0.25;
     for (let e = step; e < rim * 0.93; e += step) {
       g.strokeStyle = 'rgba(255,240,214,0.16)';
@@ -109,7 +109,7 @@ export class ShapeMap extends MapCanvas {
     this.name(g, 'round', cx, cy + 14, 'rgba(255,246,228,0.85)');
     // the corners beside the disc
     g.font = '11px "IBM Plex Sans", sans-serif';
-    g.fillStyle = '#a8977f';
+    g.fillStyle = '#9a9893';
     g.textAlign = 'left';
     this.corner(g, this.rimText, l, t + 10, s);
     if (this.legend) {
@@ -121,7 +121,7 @@ export class ShapeMap extends MapCanvas {
         const y = t + 20 + i * 15;
         g.fillStyle = `rgb(${c.join(',')})`;
         g.fillRect(x, y, 11, 11);
-        g.fillStyle = '#a8977f';
+        g.fillStyle = '#9a9893';
         g.fillText(text, x - 5, y + 9.5);
       });
     } else {

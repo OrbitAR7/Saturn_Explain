@@ -22,7 +22,7 @@ export interface VelocityView {
   held: boolean;
 }
 
-const COLOR = '#ffc56e';
+const COLOR = '#dcc08e';
 
 /** The velocity plane. The probe's velocity is an arrow from the middle; its tip runs round a circle. */
 export class VelocityMap extends MapCanvas {
@@ -53,7 +53,7 @@ export class VelocityMap extends MapCanvas {
 
   protected paint(g: CanvasRenderingContext2D): void {
     const [l, t, W, H] = this.plot;
-    g.fillStyle = '#0d0a08';
+    g.fillStyle = '#17191b';
     g.fillRect(l, t, W, H);
     g.save();
     g.beginPath();
@@ -61,19 +61,19 @@ export class VelocityMap extends MapCanvas {
     g.clip();
     const [x, y] = this.px(0, 0);
     const [s] = this.scale;
-    g.font = '500 10.5px "IBM Plex Mono", monospace';
+    g.font = '11px "IBM Plex Sans", sans-serif';
     g.textAlign = 'left';
     for (let r = 5; r <= 40; r += 5) {
-      g.strokeStyle = 'rgba(200,170,130,0.13)';
+      g.strokeStyle = 'rgba(190,188,182,0.13)';
       g.lineWidth = 1;
       g.beginPath();
       g.arc(x, y, r * s, 0, 7);
       g.stroke();
       if (r > 20) continue;
-      g.fillStyle = '#8b7a62';
+      g.fillStyle = '#85837d';
       g.fillText(r === 5 ? '5 km/s' : `${r}`, x + r * s * Math.cos(0.62) + 3, y + r * s * Math.sin(0.62) + 9);
     }
-    g.strokeStyle = 'rgba(200,170,130,0.3)';
+    g.strokeStyle = 'rgba(190,188,182,0.3)';
     g.beginPath();
     g.moveTo(l, y);
     g.lineTo(l + W, y);
@@ -83,7 +83,7 @@ export class VelocityMap extends MapCanvas {
     g.restore();
     this.axes(g, {});
     g.textAlign = 'center';
-    g.fillStyle = '#a8977f';
+    g.fillStyle = '#9a9893';
     g.fillText('the arrow is the probe’s velocity: its length is the speed', l + W / 2, t + H + 18);
   }
 
@@ -112,7 +112,7 @@ export class VelocityMap extends MapCanvas {
     const [cx, cy] = this.px(c.cx, c.cy);
     g.beginPath();
     g.arc(cx, cy, c.radius * s, 0, 7);
-    g.fillStyle = 'rgba(255,197,110,0.07)';
+    g.fillStyle = 'rgba(220,192,142,0.06)';
     g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.85)';
     g.lineWidth = 1.6;
@@ -131,13 +131,13 @@ export class VelocityMap extends MapCanvas {
     if (o.marks) {
       for (let k = 0; k < o.marks; k++) {
         const [x, y] = this.px(...o.at((2 * Math.PI * k) / o.marks));
-        g.fillStyle = '#9fdcff';
+        g.fillStyle = '#b5cbd3';
         g.beginPath();
         g.arc(x, y, 3.2, 0, 7);
         g.fill();
       }
     }
-    if (!o.held) this.trail(g, 60, (i) => (i * 0.05 < o.swept ? o.at(o.th - i * 0.05 * o.dir) : null), '255,214,150');
+    if (!o.held) this.trail(g, 60, (i) => (i * 0.05 < o.swept ? o.at(o.th - i * 0.05 * o.dir) : null), '220,192,142');
 
     // the arrow
     const [x, y] = this.px(o.u, o.v);
@@ -166,9 +166,9 @@ export class VelocityMap extends MapCanvas {
     g.beginPath();
     g.rect(l, t, W, H);
     g.arc(O[0], O[1], o.escape * s, 0, 2 * Math.PI, true);
-    g.fillStyle = 'rgba(70,110,150,0.3)';
+    g.fillStyle = 'rgba(98,120,134,0.25)';
     g.fill('evenodd');
-    g.strokeStyle = 'rgba(140,196,240,0.8)';
+    g.strokeStyle = 'rgba(148,176,192,0.8)';
     g.setLineDash([5, 4]);
     g.lineWidth = 1.2;
     g.beginPath();
@@ -195,14 +195,14 @@ export class VelocityMap extends MapCanvas {
     g.beginPath();
     [...up, ...down.reverse()].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.closePath();
-    g.fillStyle = 'rgba(190,70,40,0.32)';
+    g.fillStyle = 'rgba(160,98,78,0.32)';
     g.fill();
-    g.strokeStyle = 'rgba(255,140,100,0.85)';
+    g.strokeStyle = 'rgba(201,143,120,0.9)';
     g.stroke();
     g.restore();
     g.setLineDash([]);
-    this.name(g, 'hits Saturn', O[0] + 0.55 * o.escape * s * c, O[1] - 0.55 * o.escape * s * n, 'rgba(255,190,160,0.95)');
-    this.name(g, 'too fast: escapes', l + 60, t + H - 12, 'rgba(180,215,245,0.95)');
+    this.name(g, 'hits Saturn', O[0] + 0.55 * o.escape * s * c, O[1] - 0.55 * o.escape * s * n, 'rgba(226,196,182,0.95)');
+    this.name(g, 'too fast: escapes', l + 60, t + H - 12, 'rgba(190,206,216,0.95)');
     g.restore();
   }
 }

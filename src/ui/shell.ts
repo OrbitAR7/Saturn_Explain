@@ -1,18 +1,7 @@
 import type { App } from '../app/App';
-import { isChapter, type Chapter, type ReadoutRow } from '../app/types';
+import { isChapter, type Chapter } from '../app/types';
 import { h, icon, ICONS, setText } from './dom';
 import type { Binding } from './widgets';
-
-const TAG_TEXT = { live: 'LIVE' } as const;
-const TAG_TITLE = {
-  live: 'Computed in your browser now',
-} as const;
-
-function tag(row: ReadoutRow): HTMLElement | null {
-  if (!row.tag) return null;
-  const title = row.source ? `${TAG_TITLE[row.tag]}. Source: ${row.source}` : TAG_TITLE[row.tag];
-  return h('span', { class: `tag ${row.tag}`, title, 'aria-label': `${TAG_TEXT[row.tag]}: ${title}` }, TAG_TEXT[row.tag]);
-}
 
 /** The left panel: chapters, a short text, scenes, live values and sources. */
 export class BriefingPanel {
@@ -103,10 +92,10 @@ export class BriefingPanel {
     for (const b of this.bindings) b();
     const rows = c.readout(this.app);
     this.readoutHead.hidden = rows.length === 0;
-    const keys = rows.map((r) => r.label + '|' + (r.tag ?? '') + (r.color ?? ''));
+    const keys = rows.map((r) => r.label + '|' + (r.color ?? ''));
     if (keys.length !== this.rowEls.length || keys.some((k, i) => this.rowEls[i]!.key !== k)) {
       this.rowEls = rows.map((r, i) => ({
-        dt: h('dt', {}, r.color ? h('i', { class: 'swatch', style: `--c:${r.color}` }) : null, h('span', {}, r.label), tag(r)),
+        dt: h('dt', {}, r.color ? h('i', { class: 'swatch', style: `--c:${r.color}` }) : null, h('span', {}, r.label)),
         dd: h('dd', {}, r.value),
         key: keys[i]!,
       }));
@@ -197,9 +186,9 @@ export function aboutPanel(): HTMLElement {
   <p>One planet and six ideas from orbital mechanics. Each chapter shows a motion around Saturn next to the map that governs it. Move the point on the map and the orbit changes; let the orbit run and the point moves.</p>
   <p>Inspired by a celestial mechanics course I took at UT Austin.</p>
   <h3>What is computed</h3>
-  <p>Everything tagged <span class="tag live">LIVE</span> is computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each chapter leaves out is written under its sources.</p>
+  <p>The orbits, the maps and the values under “Right now” are computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each chapter leaves out is written under its sources.</p>
   <h3>The pictures</h3>
-  <p>Saturn, its rings and the moons are drawn by code, without photographs. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
+  <p>Saturn, its rings and the moons are drawn by code, without photographs. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets, craters and cracks are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
   <h3>Keys</h3>
   <ul>
     <li><kbd>Space</kbd> play or pause</li>
@@ -209,7 +198,7 @@ export function aboutPanel(): HTMLElement {
     <li>In the 3D view: drag to turn, scroll or pinch to zoom.</li>
   </ul>
   <h3>Credits</h3>
-  <p><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT), IBM Plex fonts (SIL Open Font License), Lucide icons (ISC).</p>
+  <p><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT), IBM Plex Sans (SIL Open Font License), Lucide icons (ISC).</p>
   <p>By Hamoud Alshammari.</p>`;
   return h('section', { class: 'about', role: 'tabpanel', id: 'panel-about', 'aria-labelledby': 'tab-about', hidden: true }, div);
 }

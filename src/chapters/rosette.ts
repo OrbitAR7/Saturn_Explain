@@ -13,7 +13,7 @@ import { segmented, type Binding } from '../ui/widgets';
 import { ChapterBase, checkCard, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#ffb765';
+const COLOR = '#cfa878';
 const UNIT = R * KM;
 /** points drawn per loop, and most loops kept in the drawing */
 const PER = 90;
@@ -85,8 +85,8 @@ class RosetteChapter extends ChapterBase {
     path.frustumCulled = false;
     this.lines = {
       path: add(path),
-      ellipse: add(new FatLine(PER + 1, { color: '#8a6a43', width: 1.6 })),
-      apse: add(new FatLine(2, { color: '#fff0d6', width: 1.2, dashed: true, dashSize: 6, gapSize: 6 })),
+      ellipse: add(new FatLine(PER + 1, { color: '#6f6558', width: 1.6 })),
+      apse: add(new FatLine(2, { color: '#d8d2c4', width: 1.2, dashed: true, dashSize: 6, gapSize: 6 })),
       trail: add(new Ribbon(160, 1)),
     };
     for (const o of [this.lines.path, this.lines.trail.object, this.lines.apse.object]) o.renderOrder = 3;
@@ -202,7 +202,7 @@ class RosetteChapter extends ChapterBase {
       this.put(p.r, p.th + this.th0, tmp).toArray(xyz, 3 * i);
       // the colour goes once round the wheel as the ellipse turns by half a circle
       const c = ((i / PER) * advance) / Math.PI;
-      tint.setHSL(0.05 + 0.04 * Math.sin(2 * Math.PI * c), 0.85, 0.54 + 0.1 * Math.cos(2 * Math.PI * c)).toArray(rgb, 3 * i);
+      tint.setHSL(0.05 + 0.04 * Math.sin(2 * Math.PI * c), 0.3, 0.6 + 0.1 * Math.cos(2 * Math.PI * c)).toArray(rgb, 3 * i);
     }
     pos.needsUpdate = col.needsUpdate = true;
     // the first loop's ellipse, if nothing turned it
@@ -228,7 +228,7 @@ class RosetteChapter extends ChapterBase {
       this.put(q.r, q.th + this.th0, tmp).toArray(this.buf, 3 * i);
     }
     const f = (i: number) => 1 - i / Math.max(1, n - 1);
-    L.trail.set(this.buf, n, tint.set('#ffd79a'), (i) => 1 + 3 * f(i), (i) => f(i) ** 1.3);
+    L.trail.set(this.buf, n, tint.set('#e0cda6'), (i) => 0.8 + 1.9 * f(i), (i) => f(i) ** 1.3);
     this.apse(tmp);
     [ZERO, tmp].forEach((v, i) => v.toArray(this.buf, 3 * i));
     L.apse.visible = app.rate <= 1.5 && this.orbit.ra / this.orbit.rp > 1.1;
@@ -277,10 +277,10 @@ class RosetteChapter extends ChapterBase {
     const p = this.state();
     const loops = this.extra > 0.01 ? 360 / this.extra : Infinity;
     return [
-      { label: 'Distance', value: `${num(p.r, 2)} Saturn radii`, tag: 'live', color: COLOR },
-      { label: 'Turn per loop', value: `${num(this.orbit.turn / DEG, 2)}°`, tag: 'live' },
-      { label: 'One loop takes', value: duration(this.orbit.period * DAYS), tag: 'live' },
-      { label: 'Full rosette after', value: Number.isFinite(loops) ? `${num(loops)} loops` : 'never', tag: 'live' },
+      { label: 'Distance', value: `${num(p.r, 2)} Saturn radii`, color: COLOR },
+      { label: 'Turn per loop', value: `${num(this.orbit.turn / DEG, 2)}°` },
+      { label: 'One loop takes', value: duration(this.orbit.period * DAYS) },
+      { label: 'Full rosette after', value: Number.isFinite(loops) ? `${num(loops)} loops` : 'never' },
     ];
   }
 

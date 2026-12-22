@@ -1,13 +1,9 @@
 import type { App } from './App';
 import type { Binding } from '../ui/widgets';
 
-export type Tag = 'live';
-
 export interface ReadoutRow {
   label: string;
   value: string;
-  /** LIVE: computed in the browser now */
-  tag?: Tag;
   source?: string;
   color?: string;
 }

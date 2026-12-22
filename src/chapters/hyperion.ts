@@ -13,8 +13,8 @@ import { checkbox, segmented, type Binding } from '../ui/widgets';
 import { ChapterBase, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#ffd08a';
-const TWIN = '#8fd6ff';
+const COLOR = '#d9c39c';
+const TWIN = '#94b3c4';
 /** Hyperion is drawn this many times too large */
 const BIGGER = 800;
 const A = HYPERION.a * KM;
@@ -90,17 +90,17 @@ class HyperionChapter extends ChapterBase {
   protected build(app: App, add: <T extends THREE.Object3D | { object: THREE.Object3D; dispose(): void }>(o: T) => T): void {
     app.scene.setStage({ near: 260, far: 6000 });
     this.bodyMesh ??= makeHyperion(AXES, app.scene.renderer);
-    this.twinMesh ??= makeHyperion(AXES, app.scene.renderer, '#8ec4ff');
+    this.twinMesh ??= makeHyperion(AXES, app.scene.renderer, '#c3d2dc');
     for (const m of [this.bodyMesh, this.twinMesh]) {
       m.matrixAutoUpdate = false;
       add(m);
     }
     this.lines = {
-      orbit: add(new FatLine(N, { color: '#5d5140', width: 1.3 })),
-      line: add(new FatLine(2, { color: '#6b5a44', width: 1.1, dashed: true, dashSize: 26, gapSize: 22 })),
+      orbit: add(new FatLine(N, { color: '#57544e', width: 1.3 })),
+      line: add(new FatLine(2, { color: '#63605a', width: 1.1, dashed: true, dashSize: 26, gapSize: 22 })),
       axis: add(new FatLine(2, { color: COLOR, width: 2.4 })),
       twinAxis: add(new FatLine(2, { color: TWIN, width: 2.4 })),
-      pole: add(new FatLine(2, { color: '#ff8f6a', width: 2.4 })),
+      pole: add(new FatLine(2, { color: '#c98f78', width: 2.4 })),
     };
     for (let k = 0; k < N; k++) {
       const p = radiusAnomaly((k / (N - 1)) * TAU, ECC);
@@ -226,7 +226,7 @@ class HyperionChapter extends ChapterBase {
     this.lines.pole.set(this.buf, 2);
     // the line to Saturn lights up at each closest pass
     const age = (performance.now() - this.flash) / 600;
-    this.lines.line.material.color.set('#6b5a44').lerp(tint.set('#fff0d0'), Math.max(0, 1 - age));
+    this.lines.line.material.color.set('#63605a').lerp(tint.set('#e8e2d4'), Math.max(0, 1 - age));
     this.at.toArray(this.buf, 0);
     origin.toArray(this.buf, 3);
     this.lines.line.set(this.buf, 2);
@@ -297,10 +297,10 @@ class HyperionChapter extends ChapterBase {
   readout(): ReadoutRow[] {
     const w = Math.hypot(this.main.y[4]!, this.main.y[5]!, this.main.y[6]!);
     return [
-      { label: 'Spin now', value: `${num(w, 2)} turns per orbit`, tag: 'live', color: COLOR },
-      { label: 'Tipped over by', value: `${num(this.tipped)}°`, tag: 'live', color: '#ff8f6a' },
-      { label: 'Orbits so far', value: num(this.app ? this.app.day / HYPERION.period : 0, 1), tag: 'live' },
-      ...(this.twin ? [{ label: 'Twin points off by', value: `${num(this.apart, 1)}°`, tag: 'live' as const, color: TWIN }] : []),
+      { label: 'Spin now', value: `${num(w, 2)} turns per orbit`, color: COLOR },
+      { label: 'Tipped over by', value: `${num(this.tipped)}°`, color: '#c98f78' },
+      { label: 'Orbits so far', value: num(this.app ? this.app.day / HYPERION.period : 0, 1) },
+      ...(this.twin ? [{ label: 'Twin points off by', value: `${num(this.apart, 1)}°`, color: TWIN }] : []),
     ];
   }
 

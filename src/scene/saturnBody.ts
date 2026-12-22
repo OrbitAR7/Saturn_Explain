@@ -74,6 +74,9 @@ function ringProfile(): THREE.DataTexture {
       if (Math.abs(r - RINGS.encke) < 163) tau = 0; // 325 km wide
       if (Math.abs(r - RINGS.keeler) < 21) tau = 0.1;
     }
+    // the ice is only faintly tinted
+    const grey = 0.34 * c[0]! + 0.5 * c[1]! + 0.16 * c[2]!;
+    c = c.map((v) => lerp(v, grey, 0.35));
     data[4 * i] = 255 * Math.min(1, c[0]!);
     data[4 * i + 1] = 255 * Math.min(1, c[1]!);
     data[4 * i + 2] = 255 * Math.min(1, c[2]!);
@@ -89,28 +92,28 @@ function ringProfile(): THREE.DataTexture {
   return t;
 }
 
-/** Cloud bands against latitude: soft creams and ochres, greyer towards the poles. */
+/** Cloud bands against latitude: pale butterscotch with little contrast, as in natural colour, greyer towards the poles. */
 function bandTexture(): THREE.DataTexture {
   const stops: [number, number, number, number][] = [
     // sin(latitude), r, g, b
-    [-1, 0.42, 0.4, 0.36],
-    [-0.93, 0.5, 0.46, 0.39],
-    [-0.8, 0.62, 0.54, 0.42],
-    [-0.62, 0.74, 0.62, 0.45],
-    [-0.5, 0.68, 0.55, 0.38],
-    [-0.36, 0.83, 0.69, 0.49],
-    [-0.22, 0.76, 0.6, 0.4],
-    [-0.12, 0.92, 0.78, 0.56],
-    [0, 0.97, 0.86, 0.65],
-    [0.1, 0.93, 0.79, 0.56],
-    [0.2, 0.76, 0.59, 0.39],
-    [0.32, 0.86, 0.71, 0.5],
-    [0.46, 0.7, 0.57, 0.4],
-    [0.6, 0.78, 0.66, 0.48],
-    [0.76, 0.6, 0.55, 0.45],
-    [0.9, 0.47, 0.48, 0.44],
-    [0.97, 0.36, 0.4, 0.4],
-    [1, 0.3, 0.34, 0.36],
+    [-1, 0.6, 0.6, 0.57],
+    [-0.9, 0.66, 0.64, 0.58],
+    [-0.76, 0.73, 0.69, 0.59],
+    [-0.6, 0.79, 0.73, 0.6],
+    [-0.48, 0.75, 0.68, 0.55],
+    [-0.35, 0.82, 0.75, 0.6],
+    [-0.23, 0.79, 0.7, 0.55],
+    [-0.12, 0.87, 0.79, 0.63],
+    [0, 0.9, 0.83, 0.68],
+    [0.11, 0.87, 0.79, 0.62],
+    [0.22, 0.78, 0.69, 0.53],
+    [0.33, 0.82, 0.74, 0.59],
+    [0.47, 0.74, 0.67, 0.54],
+    [0.61, 0.77, 0.71, 0.58],
+    [0.76, 0.69, 0.66, 0.56],
+    [0.9, 0.61, 0.61, 0.55],
+    [0.97, 0.54, 0.56, 0.53],
+    [1, 0.49, 0.52, 0.51],
   ];
   const n = 1024;
   const a = noise1(21);
@@ -123,7 +126,7 @@ function bandTexture(): THREE.DataTexture {
     const p = stops[k]!;
     const q = stops[k + 1]!;
     const f = step(p[0], q[0], s);
-    const w = 1 + 0.085 * (a(s * 38 + 60) - 0.5) + 0.05 * (b(s * 110 + 200) - 0.5);
+    const w = 1 + 0.06 * (a(s * 26 + 60) - 0.5) + 0.022 * (b(s * 90 + 200) - 0.5);
     for (let c = 0; c < 3; c++) data[4 * i + c] = 255 * Math.min(1, lerp(p[c + 1]!, q[c + 1]!, f) * w);
     data[4 * i + 3] = 255;
   }
@@ -178,25 +181,29 @@ void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   float s = clamp(vO.y / AX.y, -1.0, 1.0);
-  // long, thin streaks along the bands; built on x and z so there is no seam
+  // the bands' edges wander a little; built on x and z so there is no seam
   vec2 q = normalize(vO.xz + 1e-6);
-  float w = vnoise(vec2(q.x * 3.0 + q.y * 2.0, s * 60.0)) + 0.5 * vnoise(vec2(q.y * 7.0 - q.x * 3.0, s * 140.0));
-  vec3 col = texture2D(bands, vec2(0.5 + 0.5 * (s + 0.006 * (w - 0.75)), 0.5)).rgb;
-  col *= 0.96 + 0.07 * w;
-  // deepen the contrast between belts and zones
-  col *= mix(0.72, 1.06, smoothstep(0.25, 0.62, dot(col, vec3(0.3, 0.5, 0.2))));
+  float slow = vnoise(vec2(q.x * 2.0 + 5.0, q.y * 2.0 + s * 9.0)) - 0.5;
+  float w = vnoise(vec2(q.x * 5.0 + q.y * 3.0, s * 34.0 + 0.8 * slow)) + 0.5 * vnoise(vec2(q.y * 13.0 - q.x * 6.0, s * 80.0 + slow)) - 0.75;
+  vec3 col = texture2D(bands, vec2(0.5 + 0.5 * (s + 0.005 * w + 0.004 * slow), 0.5)).rgb;
+  col *= 1.0 + 0.028 * w;
+  // the film-like tone curve takes some colour away; put it back
+  col = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 1.38);
   float mu0 = dot(n, sun);
   float mu = max(dot(n, v), 0.0);
-  float lit = smoothstep(-0.03, 0.14, mu0) * (0.12 + 0.95 * pow(max(mu0, 0.0), 0.8));
-  // the rings' shadow
+  // a deep, hazy atmosphere: light fades softly into the night side
+  float lit = smoothstep(-0.09, 0.3, mu0) * (0.1 + 0.9 * max(mu0, 0.0));
+  // the rings' shadow; some light still reaches in through the haze, a little bluer
   float t = -vP.y / sun.y;
-  if (t > 0.0) lit *= mix(0.06, 1.0, exp(-ringTau(length(vP.xz + sun.xz * t)) / abs(sun.y)));
-  // limb darkening, and a thin haze at the lit limb
-  col *= lit * (0.42 + 0.58 * pow(mu, 0.55));
-  col += vec3(1.0, 0.82, 0.55) * 0.18 * pow(1.0 - mu, 4.0) * smoothstep(-0.1, 0.5, mu0);
+  float dark = 0.0;
+  if (t > 0.0) dark = 1.0 - exp(-ringTau(length(vP.xz + sun.xz * t)) / abs(sun.y));
+  lit *= 1.0 - 0.86 * dark;
+  col = mix(col, col * vec3(0.84, 0.96, 1.14), 0.7 * dark);
+  col *= lit * (0.5 + 0.5 * pow(mu, 0.5));
+  col += vec3(0.80, 0.76, 0.66) * 0.07 * pow(1.0 - mu, 3.0) * smoothstep(-0.05, 0.5, mu0);
   // ringshine keeps the night side from going black
-  col += vec3(0.010, 0.008, 0.006) * (1.0 - smoothstep(-0.2, 0.3, mu0)) * (0.3 + mu);
-  gl_FragColor = vec4(col * 1.42, 1.0);
+  col += vec3(0.010, 0.0095, 0.0085) * (1.0 - smoothstep(-0.2, 0.3, mu0)) * (0.3 + mu);
+  gl_FragColor = vec4(col * 1.25, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -241,7 +248,7 @@ void main() {
   lit *= mix(0.025, 1.0, shade);
   // forward scattering brightens the rings a little towards the Sun
   float phase = 0.92 + 0.25 * pow(max(dot(-v, sun), 0.0), 3.0);
-  col *= lit * phase * 1.3;
+  col *= lit * phase * 1.15;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

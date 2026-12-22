@@ -16,7 +16,7 @@ varying float vA;
 uniform float core;
 void main() {
   float d = abs(vA);
-  float a = vT.a * (exp(-5.0 * d * d) * 0.55 + core * smoothstep(0.34, 0.16, d));
+  float a = vT.a * (exp(-5.0 * d * d) * 0.28 + core * smoothstep(0.34, 0.16, d));
   a *= smoothstep(1.0, 0.8, d);
   gl_FragColor = vec4(vT.rgb, min(a, 1.0));
   #include <colorspace_fragment>

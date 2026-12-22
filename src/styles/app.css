@@ -1,25 +1,20 @@
-/* Saturn Explain. The components follow Cislunar Explain; the palette is Saturn's own. */
+/* Saturn Explain. Quiet greys, so that the pictures carry the colour. */
 :root {
-  --bg: #050403;
-  --surface: #14100c;
-  --surface-glass: rgba(18, 13, 9, 0.8);
-  --surface-2: #1e1812;
-  --surface-3: #2d241a;
-  --border: #2c241b;
-  --border-strong: #46392a;
-  --text: #f6eee2;
-  --text-2: #cdbda6;
-  --text-3: #a08f77;
-  --primary: #eebd74;
-  --primary-text: #1a1106;
-  --focus: #ffd9a0;
-  --janus: #ffb069;
-  --epimetheus: #86d8ff;
-  --live: #8fd9a8;
-  --pre: #d3a8ff;
-  --radius: 7px;
+  --bg: #08090a;
+  --surface: #202224;
+  --surface-glass: rgba(32, 34, 36, 0.9);
+  --surface-2: #282a2d;
+  --surface-3: #383b3f;
+  --border: #2e3134;
+  --border-strong: #3d4144;
+  --text: #dedcd7;
+  --text-2: #b6b4af;
+  --text-3: #959490;
+  --focus: #c9bfa9;
+  --janus: #cfa27a;
+  --epimetheus: #94b3c4;
+  --radius: 5px;
   --font: 'IBM Plex Sans', system-ui, sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, monospace;
   --left: 372px;
   color-scheme: dark;
 }
@@ -70,7 +65,7 @@ a {
 }
 
 .mono {
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .swatch {
@@ -161,7 +156,7 @@ a {
   height: 14px;
   margin: 0 6px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #f8dfae, #cf9d5e 45%, #f0cf95 55%, #a87b48);
+  background: linear-gradient(180deg, #d9ccb0, #bfa983 45%, #d2c3a2 55%, #9d8a6b);
   position: relative;
 }
 
@@ -169,7 +164,7 @@ a {
   content: '';
   position: absolute;
   inset: 3.5px -7px;
-  border: 1.5px solid #e6cda2;
+  border: 1.5px solid #b9b0a0;
   border-radius: 50%;
   transform: rotate(-16deg);
 }
@@ -201,7 +196,7 @@ a {
 }
 
 .clock {
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   white-space: nowrap;
   min-width: 150px;
@@ -220,10 +215,11 @@ a {
   justify-content: center;
   gap: 6px;
   height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--border-strong);
+  padding: 0 11px;
+  border: 0;
   border-radius: var(--radius);
   background: var(--surface-2);
+  color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -237,17 +233,6 @@ a {
   cursor: default;
 }
 
-.btn-primary {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--primary-text);
-  font-weight: 500;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #a3afff;
-}
-
 .btn.compact,
 .segmented.compact button {
   height: 26px;
@@ -259,7 +244,7 @@ a {
   place-items: center;
   width: 28px;
   height: 28px;
-  border: 1px solid var(--border-strong);
+  border: 0;
   border-radius: var(--radius);
   background: var(--surface-2);
   cursor: pointer;
@@ -268,7 +253,6 @@ a {
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface-2);
@@ -278,15 +262,10 @@ a {
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-right: 1px solid var(--border-strong);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
   white-space: nowrap;
-}
-
-.segmented button:last-child {
-  border-right: 0;
 }
 
 .segmented button:hover {
@@ -297,7 +276,6 @@ a {
 .segmented button.active {
   background: var(--surface-3);
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--text);
 }
 
 .field {
@@ -315,7 +293,7 @@ a {
 }
 
 .field-value {
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
@@ -386,10 +364,7 @@ input[type='checkbox'] {
 }
 
 .chapter-counter {
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--text-3);
 }
 
@@ -423,11 +398,6 @@ input[type='checkbox'] {
   font-size: 12px;
 }
 
-.beats .btn[aria-pressed='true'] {
-  border-color: var(--text-2);
-  background: var(--surface-3);
-}
-
 .chapter-controls:not(:empty) {
   margin: 4px 0 6px;
   padding: 2px 0 4px;
@@ -435,10 +405,8 @@ input[type='checkbox'] {
 }
 
 .readout-head {
-  margin: 14px 0 4px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin: 18px 0 2px;
+  font-size: 12px;
   color: var(--text-3);
 }
 
@@ -446,7 +414,6 @@ input[type='checkbox'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   margin: 0;
-  border-top: 1px solid var(--border);
 }
 
 .readout dt,
@@ -464,35 +431,17 @@ input[type='checkbox'] {
 }
 
 .readout dd {
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 4px;
-  border-radius: 3px;
-  border: 1px solid currentColor;
-  font: 500 9px/14px var(--mono);
-  letter-spacing: 0.06em;
-  vertical-align: 1px;
-  cursor: help;
-}
-
-.tag.live {
-  color: var(--live);
-}
-
 .source {
-  margin: 16px 0 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--text-2);
+  margin: 18px 0 4px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-3);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -539,7 +488,7 @@ input[type='checkbox'] {
 }
 
 .about-scroll kbd {
-  font: 11px var(--mono);
+  font: 11px var(--font);
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
@@ -552,10 +501,8 @@ input[type='checkbox'] {
 .overlay {
   position: absolute;
   z-index: 2;
-  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface-glass);
-  backdrop-filter: blur(6px);
 }
 
 .camera-bar {
@@ -575,15 +522,15 @@ input[type='checkbox'] {
   position: absolute;
   left: 0;
   top: 0;
-  font: 500 11px var(--mono);
+  font: 12px var(--font);
   color: var(--text-2);
   white-space: nowrap;
-  text-shadow: 0 0 4px #000, 0 0 2px #000;
+  text-shadow: 0 0 5px #08090a, 0 0 2px #08090a;
   will-change: transform;
 }
 
 .label3d.small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-3);
 }
 
@@ -619,27 +566,20 @@ input[type='checkbox'] {
   justify-items: center;
   gap: 2px;
   padding: 7px 0 4px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius);
   background: none;
-  color: var(--text-2);
+  color: var(--text-3);
   cursor: pointer;
 }
 
 .strip button span {
-  font: 10px var(--mono);
-}
-
-.strip button:disabled {
-  color: #75664f;
-  border-style: dashed;
-  cursor: default;
+  font: 10px var(--font);
 }
 
 .strip button[aria-current] {
-  border-color: var(--primary);
   background: var(--surface-3);
-  color: var(--primary);
+  color: var(--text);
 }
 
 .chapter-title {
@@ -652,19 +592,16 @@ input[type='checkbox'] {
 }
 
 .btn[aria-pressed='true'] {
-  border-color: var(--primary);
-  color: var(--primary);
+  color: var(--text);
   background: var(--surface-3);
 }
 
 /* ---------- Check against observations ---------- */
 
 .check-card {
-  margin: 16px 0 4px;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  margin: 18px 0 4px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border-strong);
   color: var(--text-2);
   font-size: 12.5px;
 }
@@ -675,7 +612,7 @@ input[type='checkbox'] {
 
 .check-card .formula {
   margin: 0;
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text);
 }
@@ -701,7 +638,7 @@ input[type='checkbox'] {
 .check-card td {
   padding: 5px 0;
   border-top: 1px solid var(--border-strong);
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text);
 }
@@ -719,11 +656,9 @@ input[type='checkbox'] {
 }
 
 .map-panel {
-  padding: 10px 12px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  padding: 11px 12px 12px;
+  border-radius: 6px;
   background: var(--surface-glass);
-  backdrop-filter: blur(8px);
 }
 
 .map-head {
@@ -780,21 +715,21 @@ input[type='checkbox'] {
 }
 
 .label3d.probe {
-  color: #ffd08a;
+  color: #d9c39c;
   font-size: 12px;
 }
 
 .label3d.tilt {
-  color: #ffb765;
+  color: #cfa878;
   font-size: 12px;
 }
 
 .label3d.spin {
-  color: #ff8f6a;
+  color: #c98f78;
 }
 
 .label3d.twin {
-  color: #8fd6ff;
+  color: #94b3c4;
 }
 
 .label3d.epimetheus {
@@ -838,10 +773,8 @@ input[type='checkbox'] {
   transition: opacity 0.5s, transform 0.5s;
   pointer-events: none;
   padding: 10px 14px 12px;
-  border-left: 3px solid var(--primary);
-  border-radius: 3px var(--radius) var(--radius) 3px;
+  border-radius: var(--radius);
   background: var(--surface-glass);
-  backdrop-filter: blur(8px);
 }
 
 .swap-card.on {
@@ -850,8 +783,8 @@ input[type='checkbox'] {
 }
 
 .swap-title {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 
@@ -911,7 +844,6 @@ input[type='checkbox'] {
     align-self: stretch;
   }
   .map-panel {
-    border-width: 1px 0;
     border-radius: 0;
     background: var(--surface);
   }

@@ -39,9 +39,9 @@ export class Scene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    this.renderer.setClearColor(0x050403);
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.35;
+    this.renderer.setClearColor(0x08090a);
     const canvas = this.renderer.domElement;
     canvas.setAttribute('tabindex', '0');
     container.append(canvas);
@@ -55,9 +55,9 @@ export class Scene {
     this.controls.addEventListener('start', () => (this.flight = null));
 
     this.labels = new Labels(container);
-    const sun = new THREE.DirectionalLight(0xfff1dc, 3.4);
+    const sun = new THREE.DirectionalLight(0xfffaf2, 3.2);
     sun.position.copy(SUN).multiplyScalar(1000);
-    this.scene.add(this.world, makeStars(small ? 2500 : 6000), sun, new THREE.HemisphereLight(0xffe3bd, 0x3a2c20, 0.55));
+    this.scene.add(this.world, makeStars(small ? 2500 : 6000), sun, new THREE.HemisphereLight(0xe8e4dc, 0x2a2b2d, 0.35));
     this.world.add(this.saturn);
 
     new ResizeObserver(() => this.resize()).observe(container);
@@ -160,8 +160,8 @@ function makeStars(n: number): THREE.Points {
     const m = rnd() ** 4;
     size[i] = 1 + 2.4 * m;
     const t = rnd();
-    const c = t < 0.35 ? [1, 0.84, 0.68] : t < 0.75 ? [1, 0.96, 0.9] : [0.78, 0.86, 1];
-    const b = 0.22 + 0.7 * m;
+    const c = t < 0.35 ? [1, 0.92, 0.84] : t < 0.75 ? [1, 0.98, 0.95] : [0.88, 0.93, 1];
+    const b = 0.16 + 0.6 * m;
     col.set([c[0]! * b, c[1]! * b, c[2]! * b], i * 3);
   }
   const g = new THREE.BufferGeometry();

@@ -12,15 +12,15 @@ const BODY = SATURN.rEq / R;
 const RINGS = 140600 / R;
 
 const BOUND: RGB[] = [
-  [255, 226, 160],
-  [240, 170, 96],
-  [182, 98, 66],
-  [104, 52, 56],
-  [52, 28, 38],
+  [214, 200, 172],
+  [186, 163, 132],
+  [146, 124, 104],
+  [104, 91, 83],
+  [68, 64, 62],
 ];
 const FREE: RGB[] = [
-  [24, 34, 46],
-  [13, 16, 22],
+  [48, 54, 59],
+  [36, 39, 42],
 ];
 
 /**
@@ -79,9 +79,9 @@ export class WellMap extends MapCanvas {
         const c = s < 1 ? ramp(BOUND, s ** 1.15) : ramp(FREE, (s - 1) / 1.2);
         const a = 0.3 * line(Math.abs(s - 0.125 * Math.round(s / 0.125)) / slope, 0.5 * d) * Math.min(1, 0.03 / slope / 1.5);
         const b = 0.9 * line(Math.abs(s - 1) / slope, 0.8 * d);
-        let k = 0.62;
-        if (r < BODY) k = 0.2;
-        else if (r < RINGS) k = 0.42;
+        let k = 0.8;
+        if (r < BODY) k = 0.42;
+        else if (r < RINGS) k = 0.6;
         return mix(mix([c[0] * k, c[1] * k, c[2] * k], [255, 255, 255], a), CREAM, b);
       },
     );
@@ -98,7 +98,7 @@ export class WellMap extends MapCanvas {
 
     // the well
     const y0 = t + H + 8;
-    g.fillStyle = '#0d0a08';
+    g.fillStyle = '#17191b';
     g.fillRect(l, y0, W, WELL);
     g.save();
     g.beginPath();
@@ -110,11 +110,11 @@ export class WellMap extends MapCanvas {
     g.lineTo(l + W, y0 + WELL);
     g.closePath();
     const fill = g.createLinearGradient(0, y0, 0, y0 + WELL);
-    fill.addColorStop(0, 'rgba(190,110,66,0.55)');
-    fill.addColorStop(1, 'rgba(90,46,44,0.5)');
+    fill.addColorStop(0, 'rgba(150,128,104,0.5)');
+    fill.addColorStop(1, 'rgba(84,76,70,0.45)');
     g.fillStyle = fill;
     g.fill();
-    g.strokeStyle = 'rgba(255,214,150,0.9)';
+    g.strokeStyle = 'rgba(214,200,172,0.9)';
     g.lineWidth = 1.5;
     g.stroke();
     // zero energy

@@ -8,18 +8,18 @@ export const DA_MAX = 90;
 const PHI_EDGE = (4 * Math.PI) / 180;
 
 const HORSE: RGB[] = [
-  [255, 214, 140],
-  [233, 158, 82],
-  [170, 86, 58],
-  [92, 42, 44],
-  [38, 21, 28],
-  [16, 11, 15],
+  [214, 200, 172],
+  [186, 163, 132],
+  [146, 124, 104],
+  [104, 91, 83],
+  [68, 64, 62],
+  [48, 47, 47],
 ];
 const TADPOLE: RGB[] = [
-  [150, 214, 214],
-  [66, 138, 148],
-  [28, 74, 88],
-  [20, 40, 52],
+  [172, 189, 188],
+  [122, 146, 152],
+  [86, 107, 115],
+  [64, 78, 85],
 ];
 
 /** The co-orbital map: longitude gap across, orbit difference up, coloured by the averaged Hamiltonian. */
@@ -67,7 +67,7 @@ export class PhaseMap extends MapCanvas {
         const gap = s < 1 ? 0.25 : 0.5;
         const a = 0.3 * line(Math.abs(s - gap * Math.round(s / gap)) / slope, 0.5 * d) * Math.min(1, (0.25 * gap) / slope / 1.5);
         const b = s > 2 ? 0 : 0.95 * line(Math.abs(s - 1) / slope, 0.8 * d);
-        return mix(mix([c[0] * 0.66, c[1] * 0.66, c[2] * 0.66], [255, 255, 255], a), CREAM, b);
+        return mix(mix([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], [255, 255, 255], a), CREAM, b);
       },
     );
     this.axes(g, {

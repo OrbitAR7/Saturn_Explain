@@ -15,8 +15,8 @@ import { GLYPHS } from './glyphs';
 
 const GM = SATURN.gm;
 const R = SATURN.rEq;
-const PROBE = '#ffc56e';
-const ORBIT = '#8fd6ff';
+const PROBE = '#dcc08e';
+const ORBIT = '#94b3c4';
 /** the orbit's plane, tipped up from the rings by this much */
 const TIP = 28 * DEG;
 const P = new THREE.Vector3(1, 0, 0);
@@ -93,7 +93,7 @@ class Hodograph extends ChapterBase {
       halo: add(new Ribbon(N, 0)),
       path: add(new FatLine(N, { color: new THREE.Color(ORBIT).multiplyScalar(0.6), width: 1.6 })),
       trail: add(new Ribbon(120, 1)),
-      spoke: add(new FatLine(2, { color: '#7d6b52', width: 1 })),
+      spoke: add(new FatLine(2, { color: '#5f5c56', width: 1 })),
       arrow: add(new FatLine(6, { color: PROBE, width: 3.2 })),
       fan: add(fan),
       family: FAMILY.map((e) => add(new FatLine(N, { color: familyColor(e, 0.8), width: 1.3 }))),
@@ -208,7 +208,7 @@ class Hodograph extends ChapterBase {
       this.key = key;
       this.path(o);
       const hit = periapsis(o) < R;
-      this.lines.path.material.color.set(hit ? '#ff7a55' : ORBIT).multiplyScalar(0.6);
+      this.lines.path.material.color.set(hit ? '#c4806a' : ORBIT).multiplyScalar(0.6);
       const showFamily = this.beatId === 'family';
       const a = semiMajor(o);
       const w = Math.atan2(o.ey, o.ex);
@@ -234,7 +234,7 @@ class Hodograph extends ChapterBase {
     for (let i = 0; i < n; i++) this.place(o, this.th - 0.02 * i * dir, tmp).toArray(this.buf, 3 * i);
     const f = (i: number) => 1 - i / Math.max(1, n - 1);
     const size = 1 + s.r / (6 * R);
-    L.trail.set(this.buf, n, tint.set(PROBE), (i) => size * (1 + 3.2 * f(i)), (i) => f(i) ** 1.3, { up: NORMAL });
+    L.trail.set(this.buf, n, tint.set(PROBE), (i) => size * (0.8 + 2.1 * f(i)), (i) => f(i) ** 1.3, { up: NORMAL });
 
     // the velocity arrow, with its head in the orbit's plane
     const base = this.probe.position;
@@ -279,7 +279,7 @@ class Hodograph extends ChapterBase {
   private path(o: Planar): void {
     this.fill(o);
     this.lines.path.set(this.buf, N);
-    this.lines.halo.set(this.buf, N, tint.set(ORBIT), () => 7, () => 0.3, { up: NORMAL });
+    this.lines.halo.set(this.buf, N, tint.set(ORBIT), () => 5, () => 0.16, { up: NORMAL });
   }
 
   private caption(): string {
@@ -298,11 +298,11 @@ class Hodograph extends ChapterBase {
     const s = planarAt(o, this.th);
     const c = circleOf(o);
     return [
-      { label: 'Speed', value: `${num(Math.hypot(s.u, s.v), 2)} km/s`, tag: 'live', color: PROBE },
-      { label: 'Distance from Saturn', value: `${num(s.r / R, 2)} Saturn radii`, tag: 'live', color: ORBIT },
-      { label: 'Radius of the circle', value: `${num(c.radius, 2)} km/s`, tag: 'live' },
-      { label: 'Centre is off zero by', value: `${num(Math.hypot(c.cx, c.cy), 2)} km/s`, tag: 'live' },
-      { label: 'One orbit takes', value: duration((2 * Math.PI * Math.sqrt(semiMajor(o) ** 3 / GM)) / DAY), tag: 'live' },
+      { label: 'Speed', value: `${num(Math.hypot(s.u, s.v), 2)} km/s`, color: PROBE },
+      { label: 'Distance from Saturn', value: `${num(s.r / R, 2)} Saturn radii`, color: ORBIT },
+      { label: 'Radius of the circle', value: `${num(c.radius, 2)} km/s` },
+      { label: 'Centre is off zero by', value: `${num(Math.hypot(c.cx, c.cy), 2)} km/s` },
+      { label: 'One orbit takes', value: duration((2 * Math.PI * Math.sqrt(semiMajor(o) ** 3 / GM)) / DAY) },
     ];
   }
 
@@ -331,7 +331,7 @@ class Hodograph extends ChapterBase {
 }
 
 function familyColor(e: number, k = 1): string {
-  const c = new THREE.Color().setHSL(0.56 - 0.5 * e, 0.75, 0.62);
+  const c = new THREE.Color().setHSL(0.56 - 0.5 * e, 0.24, 0.66);
   return `#${c.multiplyScalar(k).getHexString()}`;
 }
 

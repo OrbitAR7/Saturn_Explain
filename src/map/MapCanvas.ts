@@ -15,7 +15,7 @@ export const CREAM: RGB = [255, 240, 214];
 
 export interface MapSpec {
   title: string;
-  /** what the LIVE tag says about this map */
+  /** where the map comes from, shown on hover */
   tag: string;
   /** name of the panel, and what the point does, for screen readers */
   region: string;
@@ -69,8 +69,7 @@ export abstract class MapCanvas {
     this.pad = { l: 44, r: 12, t: 10, b: 34, ...spec.pad };
     this.front = h('canvas', { class: 'map-canvas map-front', tabindex: 0, role: 'application', 'aria-label': spec.aria });
     this.box = h('div', { class: 'map-box' }, this.back, this.front);
-    const tag = h('span', { class: 'tag live', title: spec.tag, tabindex: 0 }, 'LIVE');
-    this.root = h('section', { class: 'map-panel', 'aria-label': spec.region }, h('header', { class: 'map-head' }, h('span', { class: 'map-title' }, spec.title), tag), this.box, this.caption, footer);
+    this.root = h('section', { class: 'map-panel', 'aria-label': spec.region }, h('header', { class: 'map-head', title: spec.tag }, h('span', { class: 'map-title' }, spec.title)), this.box, this.caption, footer);
     const c = this.front;
     c.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -105,7 +104,7 @@ export abstract class MapCanvas {
     });
     new ResizeObserver(() => this.resize()).observe(this.box);
     // canvas text needs the web fonts to be in
-    void Promise.all(['500 11px "IBM Plex Mono"', '500 11px "IBM Plex Sans"', '11px "IBM Plex Sans"'].map((f) => document.fonts.load(f))).then(() => this.repaint());
+    void Promise.all(['500 11px "IBM Plex Sans"', '11px "IBM Plex Sans"'].map((f) => document.fonts.load(f))).then(() => this.repaint());
   }
 
   private fromEvent(e: PointerEvent): void {
@@ -228,8 +227,8 @@ export abstract class MapCanvas {
   protected axes(g: CanvasRenderingContext2D, o: { x?: [number, string][]; y?: [number, string][]; xName?: string; yName?: string; bottom?: number }): void {
     const [l, t, W, H] = this.plot;
     const bottom = o.bottom ?? t + H;
-    g.font = '500 10.5px "IBM Plex Mono", monospace';
-    g.fillStyle = '#a8977f';
+    g.font = '11px "IBM Plex Sans", sans-serif';
+    g.fillStyle = '#9a9893';
     g.textAlign = 'center';
     for (const [v, s] of o.x ?? []) g.fillText(s, Math.max(l + 6, Math.min(l + W + 2, this.px(v, 0)[0])), bottom + 14);
     g.textAlign = 'right';
@@ -284,8 +283,8 @@ export abstract class MapCanvas {
   /** The white curve the point runs along. */
   protected track(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number], closed = true): void {
     this.curve(g, n, at, closed);
-    g.strokeStyle = 'rgba(0,0,0,0.55)';
-    g.lineWidth = 4.5;
+    g.strokeStyle = 'rgba(0,0,0,0.3)';
+    g.lineWidth = 3.6;
     g.stroke();
     g.strokeStyle = 'rgba(255,255,255,0.8)';
     g.lineWidth = 1.5;
@@ -293,7 +292,7 @@ export abstract class MapCanvas {
   }
 
   /** A trail behind the point, thinning out; `at` returns null where it ends. */
-  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, rgb = '255,255,255', width = 4.5): void {
+  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, rgb = '255,255,255', width = 3): void {
     let prev = this.px(this.point.x, this.point.y);
     g.lineCap = 'round';
     for (let i = 1; i <= n; i++) {
@@ -322,11 +321,11 @@ export abstract class MapCanvas {
       g.stroke();
     }
     const glow = g.createRadialGradient(x, y, 0, x, y, 24);
-    glow.addColorStop(0, 'rgba(255,255,255,0.65)');
+    glow.addColorStop(0, 'rgba(255,255,255,0.3)');
     glow.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = glow;
     g.fillRect(x - 24, y - 24, 48, 48);
-    const r = this.dragging || this.hover ? 9 : 7.5;
+    const r = this.dragging || this.hover ? 8 : 6.5;
     colors.forEach((c, i) => {
       g.fillStyle = c;
       g.beginPath();
@@ -334,13 +333,13 @@ export abstract class MapCanvas {
       else g.arc(x, y, r, i * Math.PI - Math.PI / 2, i * Math.PI + Math.PI / 2);
       g.fill();
     });
-    g.strokeStyle = 'white';
-    g.lineWidth = 2;
+    g.strokeStyle = '#f2f0eb';
+    g.lineWidth = 1.6;
     g.beginPath();
     g.arc(x, y, r, 0, 7);
     g.stroke();
     if (document.activeElement === this.front && this.front.matches(':focus-visible')) {
-      g.strokeStyle = '#ffd9a0';
+      g.strokeStyle = '#c9bfa9';
       g.beginPath();
       g.arc(x, y, r + 5, 0, 7);
       g.stroke();

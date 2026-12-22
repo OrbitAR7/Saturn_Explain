@@ -16,8 +16,8 @@ import { segmented, type Binding } from '../ui/widgets';
 import type { Chunk, Start, ToWorker } from '../worker/moons.worker';
 import { GLYPHS } from './glyphs';
 
-const JANUS = '#ffb069';
-const EPIMETHEUS = '#86d8ff';
+const JANUS = '#cfa27a';
+const EPIMETHEUS = '#94b3c4';
 const DEG = Math.PI / 180;
 /** drawn widths and sizes against the real ones */
 const WIDTH_X = 300;
@@ -586,11 +586,11 @@ class Coorbital implements Chapter {
     const lead = phi / DEG;
     const next = this.held ? null : this.nextSwap();
     const rows: ReadoutRow[] = [
-      { label: 'Inner, faster moon', value: da > 0 ? 'Epimetheus' : 'Janus', tag: 'live', color: da > 0 ? EPIMETHEUS : JANUS },
-      { label: 'Janus is ahead by', value: `${num(lead, 1)}°`, tag: 'live' },
-      { label: 'Gap between the orbits', value: `${num(Math.abs(da), 1)} km`, tag: 'live' },
+      { label: 'Inner, faster moon', value: da > 0 ? 'Epimetheus' : 'Janus', color: da > 0 ? EPIMETHEUS : JANUS },
+      { label: 'Janus is ahead by', value: `${num(lead, 1)}°` },
+      { label: 'Gap between the orbits', value: `${num(Math.abs(da), 1)} km` },
     ];
-    rows.push({ label: 'Next swap', value: next ? (this.real ? my(next.day) : `in ${num((next.day - app.day) / YEAR, 1)} years`) : this.held ? 'let go to run' : '…', tag: 'live' });
+    rows.push({ label: 'Next swap', value: next ? (this.real ? my(next.day) : `in ${num((next.day - app.day) / YEAR, 1)} years`) : this.held ? 'let go to run' : '…' });
     return rows;
   }
 

@@ -7,12 +7,12 @@ const P_MIN = -0.35;
 
 /** Starts for the background: long axis at periapsis, spin rate; islands first, then the sea, which is one long run. */
 const SEEDS: [th: number, p: number, color: string, dots: number][] = [
-  ...[0.1, 0.25, 0.42, 0.55].map((d): [number, number, string, number] => [0, 0.552 + d * 0.5, '#7ee0d2', 260]),
-  ...[2.3, 2.36, 2.42, 2.47].map((p): [number, number, string, number] => [0, p, '#ffb765', 260]),
-  ...[1.9, 1.93, 1.96].map((p): [number, number, string, number] => [Math.PI / 2, p, '#c79bff', 260]),
-  ...[2.72, 2.76, 3.16, 3.2, 3.3, 3.42, 3.5, 3.6, 3.68].map((p): [number, number, string, number] => [0, p, '#8fb4e8', 260]),
-  ...[2.62, 2.9, 3.05].map((p): [number, number, string, number] => [Math.PI / 2, p, '#8fb4e8', 260]),
-  [Math.PI / 2, 1, '#b89f7f', 10000],
+  ...[0.1, 0.25, 0.42, 0.55].map((d): [number, number, string, number] => [0, 0.552 + d * 0.5, '#9dbdb4', 260]),
+  ...[2.3, 2.36, 2.42, 2.47].map((p): [number, number, string, number] => [0, p, '#cfa878', 260]),
+  ...[1.9, 1.93, 1.96].map((p): [number, number, string, number] => [Math.PI / 2, p, '#b2a1b8', 260]),
+  ...[2.72, 2.76, 3.16, 3.2, 3.3, 3.42, 3.5, 3.6, 3.68].map((p): [number, number, string, number] => [0, p, '#93a5ba', 260]),
+  ...[2.62, 2.9, 3.05].map((p): [number, number, string, number] => [Math.PI / 2, p, '#93a5ba', 260]),
+  [Math.PI / 2, 1, '#97907f', 10000],
 ];
 
 interface Dots {
@@ -96,7 +96,7 @@ export class SpinMap extends MapCanvas {
 
   protected paint(g: CanvasRenderingContext2D): void {
     const [l, t, W, H] = this.plot;
-    g.fillStyle = '#0d0a08';
+    g.fillStyle = '#17191b';
     g.fillRect(l, t, W, H);
     this.painted = SEEDS.map(() => 0);
     this.paintDots(g);
@@ -135,13 +135,13 @@ export class SpinMap extends MapCanvas {
       });
       g.globalAlpha = 1;
     };
-    if (twin) all(twin, '#8fd6ff');
+    if (twin) all(twin, '#94b3c4');
     all(history, '#ffffff');
     const label = (text: string, th: number, rate: number) => {
       const [x, y] = this.px(th, rate);
       g.font = '500 11px "IBM Plex Sans", sans-serif';
       const w = g.measureText(text).width;
-      g.fillStyle = 'rgba(13,10,8,0.72)';
+      g.fillStyle = 'rgba(23,25,27,0.75)';
       g.fillRect(x - w / 2 - 4, y - 8, w + 8, 16);
       this.name(g, text, x, y);
     };

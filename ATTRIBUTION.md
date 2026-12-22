@@ -20,5 +20,5 @@ There are no photographs or downloaded textures. Saturn, its rings, Enceladus, H
 ## Software, fonts and icons
 
 - [three.js](https://threejs.org), MIT
-- IBM Plex Sans and IBM Plex Mono, SIL Open Font License 1.1, through the `@fontsource` packages
+- IBM Plex Sans, SIL Open Font License 1.1, through the `@fontsource` package
 - [Lucide](https://lucide.dev) icon paths, ISC

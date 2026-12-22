@@ -15,8 +15,8 @@ import { checkbox, slider, type Binding } from '../ui/widgets';
 import { ChapterBase, checkCard, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#7ee0d2';
-const TILT = '#ffb765';
+const COLOR = '#9dbdb4';
+const TILT = '#cfa878';
 /** scene units per km */
 const S = 1e-5;
 /** Saturn is drawn this many times too large */
@@ -80,7 +80,7 @@ class Kozai extends ChapterBase {
   private trailOn = true;
   private lines!: { ellipse: Ribbon; ghosts: FatLine[]; ref: FatLine; nodes: FatLine; peri: FatLine; arc: FatLine; disc: THREE.Mesh };
   private readonly moon = marker(COLOR, 0.03, 1);
-  private readonly sunMark = marker('#fff2c8', 0.05, 0.9);
+  private readonly sunMark = marker('#ece6d6', 0.05, 0.9);
   private tiltLabel: HTMLElement | null = null;
   private readonly buf = new Float32Array(3 * N);
   private readonly arcMid = new THREE.Vector3();
@@ -114,8 +114,8 @@ class Kozai extends ChapterBase {
     disc.renderOrder = 1;
     this.lines = {
       disc: add(disc),
-      ref: add(new FatLine(N, { color: '#6b5a44', width: 1.2, dashed: true, dashSize: 3, gapSize: 3 })),
-      nodes: add(new FatLine(2, { color: '#6b5a44', width: 1 })),
+      ref: add(new FatLine(N, { color: '#63605a', width: 1.2, dashed: true, dashSize: 3, gapSize: 3 })),
+      nodes: add(new FatLine(2, { color: '#63605a', width: 1 })),
       ghosts: Array.from({ length: GHOSTS }, (_, k) => add(new FatLine(N, { color: new THREE.Color(COLOR).multiplyScalar(0.6 * (1 - k / GHOSTS) + 0.08), width: 1.1 }))),
       peri: add(new FatLine(2, { color: COLOR, width: 1.2, dashed: true, dashSize: 2.5, gapSize: 2.5 })),
       arc: add(new FatLine(33, { color: TILT, width: 2.4 })),
@@ -394,11 +394,11 @@ class Kozai extends ChapterBase {
   readout(): ReadoutRow[] {
     const [e, i] = [el[0]!, el[1]!];
     return [
-      { label: 'Tilt', value: `${num(i / DEG, 1)}°`, tag: 'live', color: TILT },
-      { label: 'Eccentricity', value: num(e, 3), tag: 'live', color: COLOR },
-      { label: 'Kept: (1 − e²) cos² tilt', value: num((1 - e * e) * Math.cos(i) ** 2, 3), tag: 'live' },
-      { label: 'Closest to Saturn', value: `${num((this.orbit.a * (1 - e)) / SATURN.rEq)} radii`, tag: 'live' },
-      { label: 'Direction of closest point', value: `${num((((el[2]! / DEG) % 360) + 360) % 360)}°`, tag: 'live' },
+      { label: 'Tilt', value: `${num(i / DEG, 1)}°`, color: TILT },
+      { label: 'Eccentricity', value: num(e, 3), color: COLOR },
+      { label: 'Kept: (1 − e²) cos² tilt', value: num((1 - e * e) * Math.cos(i) ** 2, 3) },
+      { label: 'Closest to Saturn', value: `${num((this.orbit.a * (1 - e)) / SATURN.rEq)} radii` },
+      { label: 'Direction of closest point', value: `${num((((el[2]! / DEG) % 360) + 360) % 360)}°` },
     ];
   }
 

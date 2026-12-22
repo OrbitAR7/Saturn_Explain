@@ -17,8 +17,8 @@ import type { Grid, Job } from '../worker/lifetimes.worker';
 import { ChapterBase, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#ffc56e';
-const ELLIPSE = '#8fe0ff';
+const COLOR = '#dcc08e';
+const ELLIPSE = '#a9c3cc';
 /** scene units per Enceladus radius (1 unit = 10 km) */
 const S = RE / 10;
 /** longest flight followed, days */
@@ -29,15 +29,15 @@ const TRAIL = 700;
 /** Saturn as seen from Enceladus, drawn at a tenth of its distance and size */
 const NEARER = 10;
 
-/** Colours for days to impact: deep red for hours, pale blue for weeks. */
+/** Colours for days to impact: dark brown for hours, slate blue for weeks. */
 const DAYS_RAMP: RGB[] = [
-  [54, 14, 14],
-  [120, 34, 24],
-  [196, 84, 40],
-  [240, 160, 74],
-  [250, 224, 160],
-  [128, 196, 196],
-  [54, 134, 150],
+  [58, 50, 48],
+  [92, 73, 65],
+  [139, 107, 85],
+  [184, 153, 117],
+  [214, 200, 172],
+  [152, 174, 176],
+  [98, 129, 139],
 ];
 const daysColor = (d: number): RGB => ramp(DAYS_RAMP, Math.log(1 + 2.2 * Math.max(0, d)) / Math.log(1 + 2.2 * LONGEST));
 
@@ -84,8 +84,8 @@ class Enceladus extends ChapterBase {
   private lines!: { ellipse: FatLine; trail: Ribbon; future: FatLine };
   private readonly plume = makePlume(S);
   private readonly craft = marker(COLOR, 0.034, 1);
-  private readonly hit = marker('#ff6a3c', 0.09, 1);
-  private readonly ring = pulse('#ff9a6a');
+  private readonly hit = marker('#c4775c', 0.09, 1);
+  private readonly ring = pulse('#cfa08a');
   private readonly buf = new Float32Array(3 * 6000);
   private moon: THREE.Mesh | null = null;
 
@@ -120,7 +120,7 @@ class Enceladus extends ChapterBase {
     add(this.moon);
     add(this.plume);
     this.lines = {
-      future: add(new FatLine(6000, { color: '#7d5f3a', width: 1 })),
+      future: add(new FatLine(6000, { color: '#6f6558', width: 1 })),
       ellipse: add(new FatLine(181, { color: ELLIPSE, width: 2.2 })),
       trail: add(new Ribbon(TRAIL, 1)),
     };
@@ -171,7 +171,7 @@ class Enceladus extends ChapterBase {
       rimText: `rim: eccentricity ${num(rim, 2)}, low point at the ground`,
       legend: { title: 'days to impact', stops: [`${LONGEST}+`, '5', '1', '0'].map((t) => [t, daysColor(parseFloat(t))]) },
       paintOver: (x, y) => {
-        if (!g) return [26, 20, 18];
+        if (!g) return [40, 41, 42];
         // smooth between the four flights around this place
         const u = Math.max(0, Math.min(n - 1.001, ((x + 1) / 2) * (n - 1)));
         const v = Math.max(0, Math.min(n - 1.001, ((y + 1) / 2) * (n - 1)));
@@ -335,7 +335,7 @@ class Enceladus extends ChapterBase {
     const o = ellipse(now);
     this.drawEllipse(o, spin);
     const low = o.a * (1 - o.e) < 1;
-    L.ellipse.material.color.set(low ? '#ff8a5c' : ELLIPSE);
+    L.ellipse.material.color.set(low ? '#c98f78' : ELLIPSE);
 
     this.hit.visible = this.ring.visible = false;
     if (f.end && (past || this.held)) {
@@ -439,11 +439,11 @@ class Enceladus extends ChapterBase {
     const low = (o.a * (1 - o.e) - 1) * RE;
     const f = this.flight!;
     return [
-      { label: 'Height now', value: `${num(Math.max(0, height), 1)} km`, tag: 'live', color: COLOR },
-      { label: 'Lowest point of this lap', value: low > 0 ? `${num(low, 1)} km` : 'underground', tag: 'live', color: ELLIPSE },
-      { label: 'Eccentricity', value: num(o.e, 3), tag: 'live' },
-      { label: 'Tilt', value: `${num(o.i / DEG, 1)}°`, tag: 'live' },
-      { label: 'Time to impact', value: f.impact === Infinity ? `over ${LONGEST} d` : duration(Math.max(0, f.impact - this.app!.day)), tag: 'live' },
+      { label: 'Height now', value: `${num(Math.max(0, height), 1)} km`, color: COLOR },
+      { label: 'Lowest point of this lap', value: low > 0 ? `${num(low, 1)} km` : 'underground', color: ELLIPSE },
+      { label: 'Eccentricity', value: num(o.e, 3) },
+      { label: 'Tilt', value: `${num(o.i / DEG, 1)}°` },
+      { label: 'Time to impact', value: f.impact === Infinity ? `over ${LONGEST} d` : duration(Math.max(0, f.impact - this.app!.day)) },
     ];
   }
 
