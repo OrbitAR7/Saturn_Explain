@@ -293,7 +293,7 @@ export abstract class MapCanvas {
   }
 
   /** A trail behind the point, thinning out; `at` returns null where it ends. */
-  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, rgb = '255,255,255'): void {
+  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, rgb = '255,255,255', width = 4.5): void {
     let prev = this.px(this.point.x, this.point.y);
     g.lineCap = 'round';
     for (let i = 1; i <= n; i++) {
@@ -301,7 +301,7 @@ export abstract class MapCanvas {
       if (!q) break;
       const p = this.px(...q);
       g.strokeStyle = `rgba(${rgb},${(0.95 * (1 - i / n) ** 1.4).toFixed(3)})`;
-      g.lineWidth = 4.5 * (1 - i / n) + 0.6;
+      g.lineWidth = width * (1 - i / n) + 0.6;
       g.beginPath();
       g.moveTo(...prev);
       g.lineTo(...p);

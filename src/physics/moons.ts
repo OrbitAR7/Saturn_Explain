@@ -48,3 +48,6 @@ export const HYPERION = {
 /** Apsidal precession periods, years, and mean elements: JPL-SATS (SAT415). */
 export const PROMETHEUS = { a: 139400, period: 0.615878, apsis: 0.357 } as const;
 export const PANDORA = { a: 141700, period: 0.631369, apsis: 0.379 } as const;
+
+/** Saturn's north pole on the sky at J2000, degrees (IAU, from the JPL planetary constants file) */
+export const POLE = { ra: 40.589, dec: 83.537 };

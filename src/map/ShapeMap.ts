@@ -160,7 +160,7 @@ export class ShapeMap extends MapCanvas {
       this.trail(g, n, (i) => {
         const q = trail(i);
         return q && [q[0] * k, q[1] * k];
-      });
+      }, '255,255,255', 2.4);
     this.dot(g, [color]);
     g.restore();
   }

@@ -3,10 +3,9 @@ import { isChapter, type Chapter, type ReadoutRow } from '../app/types';
 import { h, icon, ICONS, setText } from './dom';
 import type { Binding } from './widgets';
 
-const TAG_TEXT = { live: 'LIVE', pre: 'PRECOMPUTED' } as const;
+const TAG_TEXT = { live: 'LIVE' } as const;
 const TAG_TITLE = {
   live: 'Computed in your browser now',
-  pre: 'Computed beforehand; the source is named in the row or the chapter',
 } as const;
 
 function tag(row: ReadoutRow): HTMLElement | null {
@@ -197,10 +196,10 @@ export function aboutPanel(): HTMLElement {
   <h3>What this is</h3>
   <p>One planet and six ideas from orbital mechanics. Each chapter shows a motion around Saturn next to the map that governs it. Move the point on the map and the orbit changes; let the orbit run and the point moves.</p>
   <p>Inspired by a celestial mechanics course I took at UT Austin.</p>
-  <h3>Live and precomputed</h3>
-  <p>Values tagged <span class="tag live">LIVE</span> are computed in your browser as you watch, by an eighth-order Runge-Kutta integrator (DOP853) running in a background thread. The tests compare it with SciPy, with conserved quantities and with published observations. Anything computed beforehand is tagged <span class="tag pre">PRECOMPUTED</span>.</p>
+  <h3>What is computed</h3>
+  <p>Everything tagged <span class="tag live">LIVE</span> is computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each chapter leaves out is written under its sources.</p>
   <h3>The pictures</h3>
-  <p>Saturn, its rings and the moons are drawn by code, without photographs. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. The stars are random.</p>
+  <p>Saturn, its rings and the moons are drawn by code, without photographs. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
   <h3>Keys</h3>
   <ul>
     <li><kbd>Space</kbd> play or pause</li>

@@ -202,7 +202,7 @@ class RosetteChapter extends ChapterBase {
       this.put(p.r, p.th + this.th0, tmp).toArray(xyz, 3 * i);
       // the colour goes once round the wheel as the ellipse turns by half a circle
       const c = ((i / PER) * advance) / Math.PI;
-      tint.setHSL(0.068 + 0.052 * Math.sin(2 * Math.PI * c), 0.85, 0.54 + 0.1 * Math.cos(2 * Math.PI * c)).toArray(rgb, 3 * i);
+      tint.setHSL(0.05 + 0.04 * Math.sin(2 * Math.PI * c), 0.85, 0.54 + 0.1 * Math.cos(2 * Math.PI * c)).toArray(rgb, 3 * i);
     }
     pos.needsUpdate = col.needsUpdate = true;
     // the first loop's ellipse, if nothing turned it

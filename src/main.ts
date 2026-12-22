@@ -9,8 +9,9 @@ import { App } from './app/App';
 import { isChapter } from './app/types';
 import { coorbitalChapter } from './chapters/coorbital';
 import { enceladusChapter } from './chapters/enceladus';
-import { GLYPHS } from './chapters/glyphs';
 import { hodographChapter } from './chapters/hodograph';
+import { hyperionChapter } from './chapters/hyperion';
+import { kozaiChapter } from './chapters/kozai';
 import { rosetteChapter } from './chapters/rosette';
 import { h, setText } from './ui/dom';
 import { aboutPanel, BriefingPanel, StageOverlays, TopBar } from './ui/shell';
@@ -37,8 +38,8 @@ function mount(): void {
     rosetteChapter(),
     enceladusChapter(),
     coorbitalChapter(),
-    { id: 'kozai', title: 'Tilt for shape', glyph: GLYPHS.kozai },
-    { id: 'hyperion', title: 'Hyperion', glyph: GLYPHS.hyperion },
+    kozaiChapter(),
+    hyperionChapter(),
   );
 
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite', role: 'status' });

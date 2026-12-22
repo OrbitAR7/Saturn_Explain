@@ -68,7 +68,7 @@ class Enceladus extends ChapterBase {
     { text: 'Enceladus’s mass, size and orbit: JPL', href: 'https://ssd.jpl.nasa.gov/sats/' },
     { text: 'Its uneven gravity (J2, C22): Iess et al. 2014', href: 'https://doi.org/10.1126/science.1250551' },
   ];
-  limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Included are Enceladus’s own J2 and C22, left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. Thin curves are the averaged theory.';
+  limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Enceladus’s own J2 and C22 are included, scaled to its mean radius of 252.1 km. Left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. Thin curves are the averaged theory.';
 
   readonly map: ShapeMap;
   private a = 300;
@@ -250,14 +250,14 @@ class Enceladus extends ChapterBase {
 
   // ----- camera -----------------------------------------------------------------------------
 
-  private cam: 'orbit' | 'side' | 'south' = 'orbit';
+  private cam: 'orbit' | 'side' | 'far' = 'orbit';
   cameraViews = [
     { label: 'Orbit', go: () => this.look('orbit') },
     { label: 'Over the top', go: () => this.look('side') },
-    { label: 'South pole', go: () => this.look('south') },
+    { label: 'With Saturn', go: () => this.look('far') },
   ];
 
-  private look(c: 'orbit' | 'side' | 'south'): void {
+  private look(c: 'orbit' | 'side' | 'far'): void {
     this.cam = c;
     this.frameView();
   }
@@ -266,7 +266,7 @@ class Enceladus extends ChapterBase {
     const r = (this.a / 10) * 1.32;
     if (this.cam === 'orbit') this.view(4, 13, r, duration);
     else if (this.cam === 'side') this.view(20, 52, r, duration);
-    else this.view(-24, -34, r, duration);
+    else this.view(-14, 5, 2.6 * r, duration);
   }
 
   private view(az: number, up: number, r: number, duration: number): void {

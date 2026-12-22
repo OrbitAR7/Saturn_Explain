@@ -486,10 +486,6 @@ input[type='checkbox'] {
   color: var(--live);
 }
 
-.tag.pre {
-  color: var(--pre);
-}
-
 .source {
   margin: 16px 0 4px;
   padding: 10px 12px;
@@ -786,6 +782,19 @@ input[type='checkbox'] {
 .label3d.probe {
   color: #ffd08a;
   font-size: 12px;
+}
+
+.label3d.tilt {
+  color: #ffb765;
+  font-size: 12px;
+}
+
+.label3d.spin {
+  color: #ff8f6a;
+}
+
+.label3d.twin {
+  color: #8fd6ff;
 }
 
 .label3d.epimetheus {

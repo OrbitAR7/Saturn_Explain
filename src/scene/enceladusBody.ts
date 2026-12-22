@@ -33,7 +33,7 @@ float craters(vec3 p, float s, float keep) {
 }
 // thin grooves where a warped noise crosses its middle value
 float cracks(vec3 p, float s, float w) {
-  vec3 q = p * s + 0.8 * vec3(noise(p * s * 0.7), noise(p * s * 0.7 + 9.0), noise(p * s * 0.7 + 21.0));
+  vec3 q = p * vec3(1.0, 0.3, 1.0) * s + 0.45 * vec3(noise(p * s * 0.7), noise(p * s * 0.7 + 9.0), noise(p * s * 0.7 + 21.0));
   float n = abs(noise(q) - 0.5);
   return smoothstep(w, 0.0, n);
 }
@@ -133,7 +133,7 @@ export function makePlume(radius: number): THREE.Mesh {
         void main(){
           float d = 1.0 - vU.y; float x = vU.x - 0.5; float s = 0.0;
           for (int i = 0; i < 6; i++) { float k = float(i) - 2.5; float c = k * (0.035 + 0.09 * d); float w = 0.010 + 0.085 * d; s += exp(-pow((x - c) / w, 2.0)) * (0.7 + 0.3 * sin(float(i) * 2.4)); }
-          float a = s * 0.13 * exp(-3.2 * d) * smoothstep(0.0, 0.05, d) * smoothstep(0.5, 0.2, abs(x)) * smoothstep(1.0, 0.7, d);
+          float a = s * 0.34 * exp(-3.2 * d) * smoothstep(0.0, 0.05, d) * smoothstep(0.5, 0.2, abs(x)) * smoothstep(1.0, 0.7, d);
           gl_FragColor = vec4(vec3(0.75, 0.88, 1.0) * a, a);
         }`,
       transparent: true,

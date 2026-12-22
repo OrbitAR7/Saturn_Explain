@@ -86,6 +86,8 @@ export abstract class ChapterBase implements Chapter {
     for (const o of this.objects) {
       app.scene.world.remove(o instanceof THREE.Object3D ? o : o.object);
       if (!(o instanceof THREE.Object3D)) o.dispose();
+      // frees the graphics memory; a shape used again later is simply sent again
+      else if (o instanceof THREE.Mesh || o instanceof THREE.Line) (o.geometry as THREE.BufferGeometry).dispose();
     }
     this.objects = [];
     this.badge.remove();

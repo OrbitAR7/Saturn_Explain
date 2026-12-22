@@ -101,7 +101,7 @@ class Hodograph extends ChapterBase {
     for (const l of [this.lines.halo, this.lines.path, this.lines.trail, this.lines.arrow, ...this.lines.family]) l.object.renderOrder = 3;
     add(this.probe);
     const v = new THREE.Vector3();
-    app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'below', radius: () => 6 });
+    app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'above', radius: () => 9 });
     app.scene.labels.add('velocity', () => this.tip(v), 'probe');
     this.note('True sizes and distances. The probe is a point of light.');
   }

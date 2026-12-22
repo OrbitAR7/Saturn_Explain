@@ -260,8 +260,8 @@ export class SaturnBody extends THREE.Group {
     this.add(...saturnMeshes(this.shared));
   }
 
-  light(): void {
-    this.shared.sun.value.copy(SUN).applyQuaternion(turn.copy(this.quaternion).invert());
+  light(sun = SUN): void {
+    this.shared.sun.value.copy(sun).applyQuaternion(turn.copy(this.quaternion).invert());
   }
 
   look(camera: THREE.Camera): void {
