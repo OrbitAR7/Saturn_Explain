@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { App } from '../app/App';
 import type { ReadoutRow } from '../app/types';
+import { INK } from '../map/MapCanvas';
 import { VelocityMap, type VelocityView } from '../map/VelocityMap';
 import { circleOf, eccentricity, periapsis, planarAdvance, planarAt, planarFrom, semiMajor, type Planar } from '../physics/kepler';
 import { DAY, SATURN } from '../physics/saturn';
@@ -15,7 +16,7 @@ import { GLYPHS } from './glyphs';
 
 const GM = SATURN.gm;
 const R = SATURN.rEq;
-const PROBE = '#dcc08e';
+const PROBE = INK.dot;
 const ORBIT = '#94b3c4';
 /** the orbit's plane, tipped up from the rings by this much */
 const TIP = 28 * DEG;
@@ -40,7 +41,7 @@ class Hodograph extends ChapterBase {
   glyph = GLYPHS.hodograph;
   body = [
     'A probe goes round Saturn on an ellipse. It races past the planet and dawdles far out, so its speed and direction change all the time.',
-    'Now draw only its velocity, as an arrow from one fixed point. The tip of the arrow runs around <b>a perfect circle</b>. This is true for every ellipse, however stretched. Only the circle’s size and place change.',
+    'Now draw only its velocity, as an arrow from one fixed point: its length is the speed. The tip of the arrow runs around <b>a perfect circle</b>. This is true for every ellipse, however stretched. Only the circle’s size and place change.',
     '<b>Drag the point</b> to give the probe another velocity where it is. The circle and the orbit change together.',
   ];
   beats = [
@@ -58,7 +59,7 @@ class Hodograph extends ChapterBase {
     { text: 'Saturn’s mass: Cooper et al. 2015', href: 'https://arxiv.org/abs/1406.6492' },
     { text: 'Saturn’s size: NASA fact sheet', href: 'https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html' },
   ];
-  limits = 'Saturn is a single point of mass here. Its flattening, its moons and the Sun are left out, and the rings do not stop the probe. The next chapter puts the flattening back, and the circle is then only nearly right.';
+  limits = 'Saturn is a single point of mass here. Its flattening, its moons and the Sun are left out, and the rings do not stop the probe. The next chapter puts the flattening back, and the circle is then only nearly right. On the map, x is the direction from Saturn to the first orbit’s closest point, and y is a quarter turn further along the orbit.';
 
   readonly map: VelocityMap;
   private orbit = first();
@@ -102,7 +103,7 @@ class Hodograph extends ChapterBase {
     add(this.probe);
     const v = new THREE.Vector3();
     app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'above', radius: () => 9 });
-    app.scene.labels.add('velocity', () => this.tip(v), 'probe');
+    app.scene.labels.add('velocity', () => this.tip(v), 'probe', { around: () => ({ middle: this.probe.position, radius: 0 }) });
     this.note('True sizes and distances. The probe is a point of light.');
   }
 

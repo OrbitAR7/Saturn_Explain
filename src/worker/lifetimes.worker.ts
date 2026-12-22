@@ -17,7 +17,7 @@ export interface Grid {
 }
 
 /** Coarse first, then finer; each grid contains the one before it. */
-const SIZES = [17, 33, 65];
+const SIZES = [17, 33, 65, 129];
 let current = -1;
 
 onmessage = (e: MessageEvent<Job>) => {

@@ -66,7 +66,7 @@ class Kozai extends ChapterBase {
     { text: 'Both are locked this way: Ćuk & Burns 2004', href: 'https://arxiv.org/abs/astro-ph/0408119' },
     { text: 'Saturn’s orbit: JPL', href: 'https://ssd.jpl.nasa.gov/planets/approx_pos.html' },
   ];
-  limits = 'Saturn and the Sun are points here, and the Sun goes round on a circle (Saturn’s real orbit is 5% oval). Titan, Iapetus, Jupiter and Saturn’s own flattening are left out, so the real moons follow slightly different curves. When an orbit gets so oval that it reaches in to Titan, a real moon would not last. Tilt is measured from the plane of Saturn’s path around the Sun.';
+  limits = 'Saturn and the Sun are points here, and the Sun goes round on a circle (Saturn’s real orbit is 5% oval). Titan, Iapetus, Jupiter and Saturn’s own flattening are left out, so the real moons follow slightly different curves. When an orbit gets so oval that it reaches in to Titan, a real moon would not last. Tilt is measured from the plane of Saturn’s path around the Sun, and the direction of the closest point from where the orbit climbs through that plane.';
 
   readonly map: ShapeMap;
   private beatNow: Beat | null = null;
@@ -91,9 +91,9 @@ class Kozai extends ChapterBase {
     this.map = new ShapeMap(
       {
         title: 'The shape of the orbit',
-        tag: 'White curve: the averaged theory. Moving point: the full equations with the Sun, both computed in your browser.',
+        tag: 'Blue curve: the averaged theory. Moving point: the full equations with the Sun, both computed in your browser.',
         region: 'Map of orbit shapes',
-        aria: 'Map of the orbit’s shape. Distance from the middle is how oval it is. Drag the point, or use the arrow keys, to choose a shape.',
+        aria: 'Map of the orbit’s shape. Distance from the middle is its eccentricity, how oval it is. The angle is the direction of its closest point. Drag the point, or use the arrow keys, to choose a shape.',
       },
       { drag: (x, y) => this.hold(...this.map.toShape(x, y)), drop: () => this.release() },
       this.buttons(
@@ -125,7 +125,7 @@ class Kozai extends ChapterBase {
     add(this.moon);
     add(this.sunMark);
     this.tiltLabel = app.scene.labels.add('', () => this.arcMid, 'tilt');
-    app.scene.labels.add('closest point', () => this.low, 'small', { place: 'above', radius: () => 3 });
+    app.scene.labels.add('closest point', () => this.low, 'small', { around: () => ({ middle: app.scene.saturn.position, radius: 0 }) });
     app.scene.labels.add('to the Sun', () => (this.sunMark.visible ? this.sunMark.position : null), 'small', { place: 'below', radius: () => 2 });
     app.scene.labels.add('moon', () => (this.moon.visible ? this.moon.position : null), 'small', { place: 'above', radius: () => 2 });
   }
@@ -136,7 +136,7 @@ class Kozai extends ChapterBase {
   private start(o: Orbit): void {
     this.orbit = o;
     this.K = (1 - o.e * o.e) * Math.cos(o.i) ** 2;
-    this.map.setup({ K: this.K, J: 0, rim: edge(this.K), rimText: `rim: eccentricity ${num(edge(this.K), 2)}, no tilt left` });
+    this.map.setup({ K: this.K, J: 0, rim: edge(this.K), rimText: `no tilt left at ${num(edge(this.K), 2)}` });
     this.begin();
   }
 
@@ -335,7 +335,6 @@ class Kozai extends ChapterBase {
       this.curve,
       (k) => (this.at(yr - k * 1.5, old) ? [old[0]! * Math.cos(old[2]!), old[0]! * Math.sin(old[2]!)] : null),
       160,
-      COLOR,
       this.held,
     );
     this.map.setCaption(this.caption());
@@ -360,7 +359,7 @@ class Kozai extends ChapterBase {
   private caption(): string {
     const [lo, hi] = this.range();
     if (this.beatNow === 'below') return 'Not tilted enough: the shape circles the middle and changes only a little.';
-    if (this.curve.locked) return `Locked on an island: eccentricity ${num(lo, 2)} to ${num(hi, 2)} and back in about ${num(Math.round(this.years() / 10) * 10)} years.`;
+    if (this.curve.locked) return `On an island: eccentricity ${num(lo, 2)} to ${num(hi, 2)} and back, about ${num(Math.round(this.years() / 10) * 10)} years.`;
     return `Goes all the way round: eccentricity ${num(lo, 2)} to ${num(hi, 2)}.`;
   }
 

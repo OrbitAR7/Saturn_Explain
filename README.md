@@ -17,11 +17,11 @@ Inspired by a celestial mechanics course I took at UT Austin.
 | # | Chapter | The motion | The map |
 | --- | --- | --- | --- |
 | 1 | The hidden circle | A probe on an ellipse around Saturn | Its velocity, which always traces a perfect circle |
-| 2 | The rosette | The same probe once Saturn is flattened: the ellipse turns a little on every loop | Distance against in-out speed, with the effective potential below. This path closes even though the orbit doesn't |
+| 2 | The rosette | The same probe once Saturn is flattened: the ellipse turns a little on every loop | Distance against radial speed, with the effective potential below. This path closes even though the orbit doesn't |
 | 3 | Enceladus lets nothing stay | A spacecraft 48 km above Enceladus, pulled by Saturn until it hits the ice | Every starting shape, coloured by how many days it lasts |
 | 4 | Two moons that trade places | Janus and Epimetheus swapping orbits every four years | The averaged Hamiltonian of the pair, with its horseshoes and tadpoles |
 | 5 | Tilt for shape | A far moon trading tilt for eccentricity under the Sun's pull (Kozai-Lidov), with Kiviuq and Ijiraq as real cases | The shape of the orbit, with the two islands that open above 39.2° |
-| 6 | The moon that tumbles | Hyperion's chaotic rotation in three dimensions | Its spin once per orbit. Click anywhere to start it there |
+| 6 | The moon that tumbles | Hyperion's chaotic rotation in three dimensions, starting with its spin axis tipped by 45° | Its spin once per orbit. Click anywhere to start it there |
 
 When something is drawn larger than it is, the screen says so and by how much.
 

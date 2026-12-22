@@ -1,4 +1,4 @@
-import { MapCanvas, type MapEvents } from './MapCanvas';
+import { css, INK, MapCanvas, ticks, type MapEvents, type Place } from './MapCanvas';
 
 export interface VelocityView {
   /** velocity now, km/s */
@@ -22,8 +22,6 @@ export interface VelocityView {
   held: boolean;
 }
 
-const COLOR = '#dcc08e';
-
 /** The velocity plane. The probe's velocity is an arrow from the middle; its tip runs round a circle. */
 export class VelocityMap extends MapCanvas {
   private limits = 0;
@@ -40,7 +38,6 @@ export class VelocityMap extends MapCanvas {
         y: [-9.5, 21],
         square: true,
         step: [0.5, 0.5],
-        pad: { l: 14, r: 14, b: 30 },
       },
       on,
       footer,
@@ -53,38 +50,35 @@ export class VelocityMap extends MapCanvas {
 
   protected paint(g: CanvasRenderingContext2D): void {
     const [l, t, W, H] = this.plot;
-    g.fillStyle = '#17191b';
+    g.fillStyle = css(INK.bg);
     g.fillRect(l, t, W, H);
-    g.save();
-    g.beginPath();
-    g.rect(l, t, W, H);
-    g.clip();
-    const [x, y] = this.px(0, 0);
-    const [s] = this.scale;
-    g.font = '11px "IBM Plex Sans", sans-serif';
-    g.textAlign = 'left';
-    for (let r = 5; r <= 40; r += 5) {
-      g.strokeStyle = 'rgba(190,188,182,0.13)';
-      g.lineWidth = 1;
-      g.beginPath();
-      g.arc(x, y, r * s, 0, 7);
-      g.stroke();
-      if (r > 20) continue;
-      g.fillStyle = '#85837d';
-      g.fillText(r === 5 ? '5 km/s' : `${r}`, x + r * s * Math.cos(0.62) + 3, y + r * s * Math.sin(0.62) + 9);
-    }
-    g.strokeStyle = 'rgba(190,188,182,0.3)';
+    // the plane shows more than the ranges asked for, so number what is there
+    const step = 5 * this.scale[0] > 26 ? 5 : 10;
+    const from = this.unpx(l, t + H);
+    const to = this.unpx(l + W, t);
+    const all = (lo: number, hi: number) => {
+      const out: number[] = [];
+      for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+      return ticks(out);
+    };
+    this.axes(g, { x: all(from[0], to[0]), y: all(from[1], to[1]), xName: 'x velocity (km/s)', yName: 'y velocity (km/s)' });
+    // zero
+    const [x, y] = this.px(0, 0).map((v) => Math.round(v) + 0.5) as [number, number];
+    g.strokeStyle = css(INK.contour);
+    g.lineWidth = 1;
     g.beginPath();
     g.moveTo(l, y);
     g.lineTo(l + W, y);
     g.moveTo(x, t);
     g.lineTo(x, t + H);
     g.stroke();
-    g.restore();
-    this.axes(g, {});
-    g.textAlign = 'center';
-    g.fillStyle = '#9a9893';
-    g.fillText('the arrow is the probe’s velocity: its length is the speed', l + W / 2, t + H + 18);
+  }
+
+  /** Keeps labels off a circle, CSS px. */
+  private avoidCircle(x: number, y: number, r: number): void {
+    const n = 90;
+    const at = (k: number) => [x + r * Math.cos((2 * Math.PI * k) / n), y + r * Math.sin((2 * Math.PI * k) / n)] as const;
+    for (let k = 0; k < n; k++) this.avoid(...at(k), ...at(k + 1));
   }
 
   draw(o: VelocityView): void {
@@ -102,23 +96,23 @@ export class VelocityMap extends MapCanvas {
     for (const f of o.family) {
       const [cx, cy] = this.px(f.cx, f.cy);
       g.strokeStyle = f.color;
-      g.lineWidth = 1.4;
+      g.lineWidth = 1.2;
       g.beginPath();
       g.arc(cx, cy, f.radius * s, 0, 7);
       g.stroke();
+      this.avoidCircle(cx, cy, f.radius * s);
     }
 
     const c = o.circle;
     const [cx, cy] = this.px(c.cx, c.cy);
     g.beginPath();
     g.arc(cx, cy, c.radius * s, 0, 7);
-    g.fillStyle = 'rgba(220,192,142,0.06)';
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.85)';
-    g.lineWidth = 1.6;
+    g.strokeStyle = INK.curve;
+    g.lineWidth = 1.8;
     g.stroke();
-    // the centre, and how far it is from zero
-    g.strokeStyle = 'rgba(255,236,205,0.8)';
+    this.avoidCircle(cx, cy, c.radius * s);
+    // the centre
+    g.strokeStyle = INK.text;
     g.lineWidth = 1.2;
     g.beginPath();
     g.moveTo(cx - 5, cy);
@@ -126,34 +120,38 @@ export class VelocityMap extends MapCanvas {
     g.moveTo(cx, cy - 5);
     g.lineTo(cx, cy + 5);
     g.stroke();
-    if (Math.hypot(cx - O[0], cy - O[1]) > 26) this.name(g, 'centre', cx + 9, cy, 'rgba(255,236,205,0.8)', 'left');
-
-    if (o.marks) {
-      for (let k = 0; k < o.marks; k++) {
-        const [x, y] = this.px(...o.at((2 * Math.PI * k) / o.marks));
-        g.fillStyle = '#b5cbd3';
-        g.beginPath();
-        g.arc(x, y, 3.2, 0, 7);
-        g.fill();
-      }
+    this.avoid(cx - 5, cy, cx + 5, cy);
+    for (let k = 0; k < o.marks; k++) {
+      const [x, y] = this.px(...o.at((2 * Math.PI * k) / o.marks));
+      g.fillStyle = INK.curve;
+      g.beginPath();
+      g.arc(x, y, 3, 0, 7);
+      g.fill();
     }
-    if (!o.held) this.trail(g, 60, (i) => (i * 0.05 < o.swept ? o.at(o.th - i * 0.05 * o.dir) : null), '220,192,142');
+    if (!o.held) this.trail(g, 60, (i) => (i * 0.05 < o.swept ? o.at(o.th - i * 0.05 * o.dir) : null));
 
     // the arrow
     const [x, y] = this.px(o.u, o.v);
     const a = Math.atan2(y - O[1], x - O[0]);
-    g.strokeStyle = COLOR;
-    g.lineWidth = 2.6;
+    g.strokeStyle = g.fillStyle = INK.dot;
+    g.lineWidth = 2;
     g.lineCap = 'round';
     g.beginPath();
     g.moveTo(...O);
-    g.lineTo(x - 9 * Math.cos(a), y - 9 * Math.sin(a));
+    g.lineTo(x - 6 * Math.cos(a), y - 6 * Math.sin(a));
     g.stroke();
-    g.fillStyle = COLOR;
+    this.avoid(...O, x, y);
     g.beginPath();
-    g.arc(...O, 3, 0, 7);
+    g.arc(...O, 2.5, 0, 7);
     g.fill();
-    this.dot(g, [COLOR]);
+    this.dot(g);
+    if (Math.hypot(cx - O[0], cy - O[1]) > 26) this.tag(g, 'centre', [[cx + 10, cy, 'left'], [cx - 10, cy, 'right'], [cx, cy - 17], [cx, cy + 17]]);
+    if (this.limits > 0.5) {
+      const [l, t, W, H] = this.plot;
+      const along: Place[] = [0.55, -0.55, 0.8, -0.8, 0.3, -0.3].map((k) => [O[0] + k * o.escape * s * Math.cos(o.th), O[1] - k * o.escape * s * Math.sin(o.th)]);
+      this.tag(g, 'hits Saturn', along, 'rgba(0,0,0,0)');
+      this.tag(g, 'too fast: escapes', [[l + 10, t + H - 14, 'left'], [l + W - 10, t + H - 14, 'right'], [l + 10, t + 14, 'left'], [l + W - 10, t + 14, 'right']], 'rgba(0,0,0,0)');
+    }
     g.restore();
   }
 
@@ -166,14 +164,15 @@ export class VelocityMap extends MapCanvas {
     g.beginPath();
     g.rect(l, t, W, H);
     g.arc(O[0], O[1], o.escape * s, 0, 2 * Math.PI, true);
-    g.fillStyle = 'rgba(98,120,134,0.25)';
+    g.fillStyle = 'rgba(58,104,146,0.2)';
     g.fill('evenodd');
-    g.strokeStyle = 'rgba(148,176,192,0.8)';
+    g.strokeStyle = INK.frame;
     g.setLineDash([5, 4]);
     g.lineWidth = 1.2;
     g.beginPath();
     g.arc(O[0], O[1], o.escape * s, 0, 7);
     g.stroke();
+    this.avoidCircle(O[0], O[1], o.escape * s);
     // too little sideways speed: vt^2 q - vr^2 < k, between two branches of a hyperbola
     const { k, q } = o.ground;
     const [c, n] = [Math.cos(o.th), Math.sin(o.th)];
@@ -188,6 +187,7 @@ export class VelocityMap extends MapCanvas {
     };
     const up = branch(1);
     const down = branch(-1);
+    for (const b of [up, down]) for (let i = 1; i < b.length; i++) this.avoid(...b[i - 1]!, ...b[i]!);
     g.save();
     g.beginPath();
     g.arc(O[0], O[1], o.escape * s, 0, 7);
@@ -195,14 +195,12 @@ export class VelocityMap extends MapCanvas {
     g.beginPath();
     [...up, ...down.reverse()].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.closePath();
-    g.fillStyle = 'rgba(160,98,78,0.32)';
+    g.fillStyle = 'rgba(150,86,66,0.28)';
     g.fill();
-    g.strokeStyle = 'rgba(201,143,120,0.9)';
+    g.strokeStyle = 'rgba(201,143,120,0.8)';
     g.stroke();
     g.restore();
     g.setLineDash([]);
-    this.name(g, 'hits Saturn', O[0] + 0.55 * o.escape * s * c, O[1] - 0.55 * o.escape * s * n, 'rgba(226,196,182,0.95)');
-    this.name(g, 'too fast: escapes', l + 60, t + H - 12, 'rgba(190,206,216,0.95)');
     g.restore();
   }
 }

@@ -1,30 +1,17 @@
 import { potential, R, SPEED } from '../physics/rosette';
-import { SATURN } from '../physics/saturn';
-import { CREAM, line, MapCanvas, mix, ramp, type MapEvents, type RGB } from './MapCanvas';
+import { css, INK, line, MapCanvas, mix, ticks, type MapEvents } from './MapCanvas';
 
-/** largest distance (Saturn radii) and in-out speed (km/s) on the map */
+/** largest distance (Saturn radii) and radial speed (km/s) on the map */
 export const R_MAX = 9.4;
 export const V_MAX = 11;
-const WELL = 78;
-/** Saturn's radius in units of R */
-const BODY = SATURN.rEq / R;
+/** height of the energy plot and the gap above it, px */
+const WELL = 84;
+const GAP = 8;
 /** outer edge of the rings, in units of R */
 const RINGS = 140600 / R;
 
-const BOUND: RGB[] = [
-  [214, 200, 172],
-  [186, 163, 132],
-  [146, 124, 104],
-  [104, 91, 83],
-  [68, 64, 62],
-];
-const FREE: RGB[] = [
-  [48, 54, 59],
-  [36, 39, 42],
-];
-
 /**
- * The rosette's map: distance across, in-out speed up, coloured by energy. Below it, on the
+ * The rosette's map: distance across, radial speed up, with curves of equal energy. Below it, on the
  * same distance axis, the effective potential as a well with the probe as a ball in it.
  */
 export class WellMap extends MapCanvas {
@@ -35,14 +22,14 @@ export class WellMap extends MapCanvas {
   constructor(on: MapEvents, footer: HTMLElement) {
     super(
       {
-        title: 'Distance against in-out speed',
+        title: 'Distance against radial speed',
         tag: 'Computed in your browser from the same equations as the orbit.',
-        region: 'Map of distance and in-out speed',
-        aria: 'Map of the probe’s distance from Saturn and its in-out speed. Drag the point, or use the arrow keys, to try another orbit.',
+        region: 'Map of distance and radial speed',
+        aria: 'Map of the probe’s distance from Saturn and its radial speed, which is how fast that distance changes. Drag the point, or use the arrow keys, to try another orbit.',
         x: [0.8, R_MAX],
         y: [-V_MAX, V_MAX],
         step: [0.1, 0.4],
-        pad: { b: 34 + WELL + 8 },
+        pad: { b: 34 + WELL + GAP },
         bleed: 0,
       },
       on,
@@ -76,49 +63,33 @@ export class WellMap extends MapCanvas {
         return E > 0 ? 1 + 1.6 * Math.sqrt(-E / this.E0) : this.depth(E);
       },
       (s, slope, r) => {
-        const c = s < 1 ? ramp(BOUND, s ** 1.15) : ramp(FREE, (s - 1) / 1.2);
-        const a = 0.3 * line(Math.abs(s - 0.125 * Math.round(s / 0.125)) / slope, 0.5 * d) * Math.min(1, 0.03 / slope / 1.5);
-        const b = 0.9 * line(Math.abs(s - 1) / slope, 0.8 * d);
-        let k = 0.8;
-        if (r < BODY) k = 0.42;
-        else if (r < RINGS) k = 0.6;
-        return mix(mix([c[0] * k, c[1] * k, c[2] * k], [255, 255, 255], a), CREAM, b);
+        if (r < RINGS) return INK.block;
+        const a = s > 1.01 ? 0 : line(Math.abs(s - 0.125 * Math.round(s / 0.125)) / slope, 0.5 * d);
+        return mix(mix(INK.bg, INK.contour, a), INK.edge, line(Math.abs(s - 1) / slope, 0.75 * d));
       },
     );
     const [l, t, W, H] = this.plot;
-    this.name(g, 'comes back: a loop', ...this.px(4.05, 0));
-    this.name(g, 'escapes', ...this.px(7.6, 8.6), 'rgba(190,215,235,0.9)');
-    g.save();
-    g.translate(this.px((BODY + RINGS) / 2, 0)[0], t + H - 6);
-    g.rotate(-Math.PI / 2);
-    this.name(g, 'rings in the way', 0, 0, 'rgba(255,236,205,0.75)', 'left');
-    g.restore();
-    const labels: [number, string][] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => [v, `${v}`]);
-    this.axes(g, { x: labels, y: [-10, -5, 0, 5, 10].map((v) => [v, v > 0 ? `+${v}` : `${v}`.replace('-', '−')]), xName: 'distance from Saturn (Saturn radii)', yName: 'moving out (km/s)', bottom: t + H + 8 + WELL });
+    const xs = ticks([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    this.axes(g, { x: xs, y: ticks([-10, -5, 0, 5, 10], true), xName: 'distance from Saturn (Saturn radii)', yName: 'radial speed (km/s)', bottom: t + H + GAP + WELL });
 
-    // the well
-    const y0 = t + H + 8;
-    g.fillStyle = '#17191b';
-    g.fillRect(l, y0, W, WELL);
+    // the energy plot
+    const y0 = t + H + GAP;
     g.save();
     g.beginPath();
     g.rect(l, y0, W, WELL);
     g.clip();
+    g.fillStyle = css(INK.bg);
+    g.fillRect(l, y0, W, WELL);
     g.beginPath();
     g.moveTo(l, y0 + WELL);
     for (let i = 0; i <= W; i++) g.lineTo(l + i, this.wellY(potential(this.unpx(l + i, 0)[0], this.h, this.j)));
     g.lineTo(l + W, y0 + WELL);
     g.closePath();
-    const fill = g.createLinearGradient(0, y0, 0, y0 + WELL);
-    fill.addColorStop(0, 'rgba(150,128,104,0.5)');
-    fill.addColorStop(1, 'rgba(84,76,70,0.45)');
-    g.fillStyle = fill;
+    g.fillStyle = css(INK.block);
     g.fill();
-    g.strokeStyle = 'rgba(214,200,172,0.9)';
-    g.lineWidth = 1.5;
+    g.strokeStyle = css(INK.edge);
+    g.lineWidth = 1.4;
     g.stroke();
-    // zero energy
-    g.strokeStyle = 'rgba(255,240,214,0.55)';
     g.setLineDash([4, 4]);
     g.lineWidth = 1;
     g.beginPath();
@@ -126,14 +97,27 @@ export class WellMap extends MapCanvas {
     g.lineTo(l + W, this.wellY(0));
     g.stroke();
     g.setLineDash([]);
-    this.name(g, 'enough energy to escape', l + W - 6, this.wellY(0) - 8, 'rgba(255,240,214,0.7)', 'right');
+    g.font = '500 11px "IBM Plex Sans", sans-serif';
+    g.textAlign = 'right';
+    g.fillStyle = INK.text;
+    g.fillText('enough to escape', l + W - 6, this.wellY(0) - 5);
     g.restore();
+    // a round number about half way down
+    const deep = -this.E0 * SPEED ** 2;
+    const step = [10, 20, 25, 50, 100, 200].find((v) => deep / v < 2.2) ?? 200;
+    const es = [0, -step, -2 * step].filter((e) => e > -deep * 1.05);
+    this.frame(g, [l, y0, W, WELL], xs.map(([v]) => this.px(v, 0)[0]), es.map((e) => this.wellY(e / SPEED ** 2)));
+    g.font = '11px "IBM Plex Sans", sans-serif';
+    g.textAlign = 'right';
+    g.fillStyle = INK.text;
+    for (const [e, text] of ticks(es)) g.fillText(text, l - 6, this.wellY(e / SPEED ** 2) + 3.5);
+    this.sideways(g, 'energy (km²/s²)', 10, y0 + WELL / 2);
   }
 
   /** px height of an energy on the well picture */
   private wellY(E: number): number {
     const [, t, , H] = this.plot;
-    const top = t + H + 8;
+    const top = t + H + GAP;
     return top + 22 + (E / this.E0) * (WELL - 34);
   }
 
@@ -145,7 +129,7 @@ export class WellMap extends MapCanvas {
     return [r, Math.max(-m, Math.min(m, v))];
   }
 
-  draw(p: { r: number; v: number }, loop: { r: Float64Array; v: Float64Array }, back: (i: number) => { r: number; v: number } | null, color: string, held: boolean): void {
+  draw(p: { r: number; v: number }, loop: { r: Float64Array; v: Float64Array }, back: (i: number) => { r: number; v: number } | null, held: boolean): void {
     this.point = { x: p.r, y: p.v * SPEED };
     const g = this.begin();
     if (!g) return;
@@ -157,7 +141,11 @@ export class WellMap extends MapCanvas {
         const q = back(i);
         return q && [q.r, q.v * SPEED];
       });
-    this.dot(g, [color]);
+    this.dot(g);
+    const [, t0, , H0] = this.plot;
+    this.tag(g, 'escapes', [[...this.px(8.55, 9.7)], [...this.px(8.55, -9.7)]]);
+    const mid = this.px((1 + RINGS) / 2, 0)[0];
+    this.tag(g, 'rings', [[mid, t0 + H0 - 14], [mid, t0 + 14], [mid, t0 + H0 / 2]], css(INK.block));
     g.restore();
     // the ball in the well, at the height of its energy
     const E = p.v ** 2 / 2 + potential(p.r, this.h, this.j);
@@ -166,9 +154,9 @@ export class WellMap extends MapCanvas {
     const [l, t, W, H] = this.plot;
     g.save();
     g.beginPath();
-    g.rect(l, t, W, H + 8 + WELL);
+    g.rect(l, t, W, H + GAP + WELL);
     g.clip();
-    g.strokeStyle = 'rgba(255,255,255,0.28)';
+    g.strokeStyle = css(INK.contour);
     g.setLineDash([2, 4]);
     g.lineWidth = 1;
     g.beginPath();
@@ -182,17 +170,18 @@ export class WellMap extends MapCanvas {
       lo = Math.min(lo, loop.r[i]!);
       hi = Math.max(hi, loop.r[i]!);
     }
-    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.strokeStyle = INK.curve;
     g.lineWidth = 1.4;
     g.beginPath();
     g.moveTo(this.px(lo, 0)[0], y);
     g.lineTo(this.px(hi, 0)[0], y);
     g.stroke();
-    g.fillStyle = color;
+    g.fillStyle = INK.dot;
     g.beginPath();
-    g.arc(x, y, 5, 0, 7);
+    g.arc(x, y, 4.5, 0, 7);
     g.fill();
-    g.strokeStyle = 'white';
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 1.2;
     g.stroke();
     g.restore();
   }

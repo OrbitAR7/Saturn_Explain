@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/chapters.json';
 import { Dop853 } from '../src/physics/dop853';
+import { REGULAR, SEA } from '../src/map/spinSeeds';
 import { apart, lean, MOM, onMap, rhs, section, Spin, start, TAU, W0 } from '../src/physics/hyperion';
 
 const PI = Math.PI;
@@ -71,6 +72,23 @@ describe('Hyperion’s rotation', () => {
     expect(sea[1]).toBeGreaterThan(2);
     const above = span(0.2, 3.3);
     expect(above[1] - above[0]).toBeLessThan(0.5);
+  });
+
+  it('draws as regular only starts that stay in a narrow range of spin rates', () => {
+    const range = ([th, p]: readonly [number, number]) => {
+      const s = Float64Array.from([th, p]);
+      let [lo, hi] = [p, p];
+      for (let k = 0; k < 5000; k++) {
+        section(s[0]!, s[1]!, s);
+        lo = Math.min(lo, s[1]!);
+        hi = Math.max(hi, s[1]!);
+      }
+      return hi - lo;
+    };
+    for (const seed of REGULAR) expect(range(seed), `start ${seed.join(', ')}`).toBeLessThan(0.65);
+    expect(range(SEA)).toBeGreaterThan(2);
+    // starts at the edge of the sea that look regular at first
+    for (const seed of [[0, 2.42], [0, 2.47], [PI / 2, 1.9]] as const) expect(range(seed)).toBeGreaterThan(2);
   });
 
   /** Largest lean reached from a start tipped by a thousandth of a radian. */

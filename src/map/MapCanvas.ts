@@ -11,7 +11,32 @@ export function ramp(stops: readonly RGB[], t: number): RGB {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 
-export const CREAM: RGB = [255, 240, 214];
+/** Colours shared by all the plots. */
+export const INK = {
+  bg: [17, 19, 21] as RGB,
+  /** level curves */
+  contour: [84, 90, 96] as RGB,
+  /** a region that means something */
+  tint: [24, 36, 48] as RGB,
+  /** a place an orbit cannot use */
+  block: [30, 32, 34] as RGB,
+  /** borders between regions */
+  edge: [176, 182, 188] as RGB,
+  frame: '#8d9298',
+  grid: 'rgba(255,255,255,0.075)',
+  text: '#c6cacf',
+  curve: '#79b0e6',
+  dot: '#f0a35e',
+  sea: '#7d848b',
+};
+export const css = (c: RGB, a = 1) => `rgba(${c.join(',')},${a})`;
+
+/** Numbers for an axis, with a proper minus sign. */
+export const ticks = (values: readonly number[], sign = false): [number, string][] => values.map((v) => [v, (sign && v > 0 ? '+' : '') + String(v).replace('-', '−')]);
+
+/** A place for a label, CSS px: the middle of its box, or its left or right end. */
+export type Place = readonly [x: number, y: number, align?: 'left' | 'right'];
+type Box = [x0: number, y0: number, x1: number, y1: number];
 
 export interface MapSpec {
   title: string;
@@ -58,6 +83,11 @@ export abstract class MapCanvas {
   protected dragging = false;
   protected hover = false;
   private pulseAt = -1e9;
+  /** what labels must keep clear of in this frame: line pieces (x0 y0 x1 y1) and labels already written */
+  private lines: number[] = [];
+  private taken: Box[] = [];
+  /** where each label was last written */
+  private readonly spot = new Map<string, number>();
   protected point: Point = { x: 0, y: 0 };
   protected readonly pad: { l: number; r: number; t: number; b: number };
 
@@ -223,34 +253,115 @@ export abstract class MapCanvas {
     g.putImageData(img, x0, y0);
   }
 
-  /** Axis numbers and names, in CSS px. */
-  protected axes(g: CanvasRenderingContext2D, o: { x?: [number, string][]; y?: [number, string][]; xName?: string; yName?: string; bottom?: number }): void {
-    const [l, t, W, H] = this.plot;
-    const bottom = o.bottom ?? t + H;
-    g.font = '11px "IBM Plex Sans", sans-serif';
-    g.fillStyle = '#9a9893';
-    g.textAlign = 'center';
-    for (const [v, s] of o.x ?? []) g.fillText(s, Math.max(l + 6, Math.min(l + W + 2, this.px(v, 0)[0])), bottom + 14);
-    g.textAlign = 'right';
-    for (const [v, s] of o.y ?? []) g.fillText(s, l - 6, this.px(0, v)[1] + 3.5);
-    g.font = '11px "IBM Plex Sans", sans-serif';
-    g.textAlign = 'center';
-    if (o.xName) g.fillText(o.xName, l + W / 2, bottom + 29);
-    if (o.yName) {
-      g.save();
-      g.translate(10, t + H / 2);
-      g.rotate(-Math.PI / 2);
-      g.fillText(o.yName, 0, 0);
-      g.restore();
-    }
+  /** Grid, frame and tick marks of one plot area; ticks in CSS px. */
+  protected frame(g: CanvasRenderingContext2D, [l, t, W, H]: readonly [number, number, number, number], xs: readonly number[], ys: readonly number[]): void {
+    const at = (v: number) => Math.round(v) + 0.5;
+    const lines = (color: string, len: number | null) => {
+      g.strokeStyle = color;
+      g.lineWidth = 1;
+      g.beginPath();
+      for (const x of xs) {
+        g.moveTo(at(x), t + H);
+        g.lineTo(at(x), len === null ? t : t + H - len);
+      }
+      for (const y of ys) {
+        g.moveTo(l, at(y));
+        g.lineTo(len === null ? l + W : l + len, at(y));
+      }
+      g.stroke();
+    };
+    lines(INK.grid, null);
+    lines(INK.frame, 5);
+    g.strokeRect(at(l), at(t), Math.round(W) - 1, Math.round(H) - 1);
   }
 
-  /** A name written on the map itself. */
-  protected name(g: CanvasRenderingContext2D, text: string, x: number, y: number, color = 'rgba(255,246,228,0.95)', align: CanvasTextAlign = 'center'): void {
-    g.font = '500 11px "IBM Plex Sans", sans-serif';
-    g.textAlign = align;
-    g.fillStyle = color;
-    g.fillText(text, x, y + 4);
+  /** The plot's grid, frame, axis numbers and axis names. `bottom` is where the numbers go if not under the plot. */
+  protected axes(g: CanvasRenderingContext2D, o: { x: [number, string][]; y: [number, string][]; xName: string; yName: string; bottom?: number }): void {
+    const [l, t, W, H] = this.plot;
+    const bottom = o.bottom ?? t + H;
+    const inside = (v: number, lo: number, hi: number) => v > lo + 1 && v < hi - 1;
+    this.frame(
+      g,
+      this.plot,
+      o.x.map(([v]) => this.px(v, 0)[0]).filter((x) => inside(x, l, l + W)),
+      o.y.map(([v]) => this.px(0, v)[1]).filter((y) => inside(y, t, t + H)),
+    );
+    g.font = FONT;
+    g.fillStyle = INK.text;
+    g.textAlign = 'center';
+    for (const [v, s] of o.x) g.fillText(s, this.px(v, 0)[0], bottom + 14);
+    g.textAlign = 'right';
+    for (const [v, s] of o.y) g.fillText(s, l - 6, this.px(0, v)[1] + 3.5);
+    g.textAlign = 'center';
+    g.fillText(o.xName, l + W / 2, bottom + 29);
+    this.sideways(g, o.yName, 10, t + H / 2);
+  }
+
+  /** Text written upwards, centred. */
+  protected sideways(g: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+    g.save();
+    g.font = FONT;
+    g.fillStyle = INK.text;
+    g.textAlign = 'center';
+    g.translate(x, y);
+    g.rotate(-Math.PI / 2);
+    g.fillText(text, 0, 0);
+    g.restore();
+  }
+
+  private boxAt(g: CanvasRenderingContext2D, text: string, [x, y, align]: Place): Box {
+    g.font = NAME;
+    const w = g.measureText(text).width;
+    const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+    return [x0 - 4, y - 8, x0 + w + 4, y + 8];
+  }
+
+  /** How many of these labels would touch the curve, the trail, the point, another label or the frame. */
+  private touching(boxes: readonly Box[]): number {
+    const [l, t, W, H] = this.plot;
+    return boxes.filter((b) => {
+      if (b[0] < l + 1 || b[1] < t + 1 || b[2] > l + W - 1 || b[3] > t + H - 1) return true;
+      if (this.taken.some((q) => overlap(q, b))) return true;
+      const c: Box = [b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2];
+      for (let k = 0; k < this.lines.length; k += 4) if (crosses(this.lines, k, c)) return true;
+      return false;
+    }).length;
+  }
+
+  /**
+   * Writes a group of names at the first set of places that is clear of everything drawn so far;
+   * a name that fits nowhere is left out. A name stays where it is for as long as it can.
+   */
+  protected tags(g: CanvasRenderingContext2D, key: string, texts: readonly string[], sets: readonly (readonly Place[])[], plate = css(INK.bg)): void {
+    const boxes = sets.map((set) => set.map((p, i) => this.boxAt(g, texts[i]!, p)));
+    // members of a set may also be in each other's way
+    const clash = (set: readonly Box[]) => this.touching(set) + set.filter((b, i) => set.slice(0, i).some((q) => overlap(q, b))).length;
+    let best = this.spot.get(key) ?? 0;
+    if (!boxes[best] || clash(boxes[best]!)) {
+      const hits = boxes.map(clash);
+      best = hits.indexOf(Math.min(...hits));
+    }
+    this.spot.set(key, best);
+    boxes[best]!.forEach((b, i) => {
+      if (this.touching([b])) return;
+      this.taken.push(b);
+      g.fillStyle = plate;
+      g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      g.font = NAME;
+      g.textAlign = 'left';
+      g.fillStyle = INK.text;
+      g.fillText(texts[i]!, b[0] + 4, b[3] - 4);
+    });
+  }
+
+  /** One name; see `tags`. */
+  protected tag(g: CanvasRenderingContext2D, text: string, places: readonly Place[], plate?: string): void {
+    this.tags(g, text, [text], places.map((p) => [p]), plate);
+  }
+
+  /** Keeps labels off a line piece, CSS px. */
+  protected avoid(x0: number, y0: number, x1: number, y1: number): void {
+    this.lines.push(x0, y0, x1, y1);
   }
 
   /** Clears the front canvas and clips to the plot area; call g.restore() when done. */
@@ -261,6 +372,8 @@ export abstract class MapCanvas {
     const b = this.spec.bleed ?? 0;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.hgt);
+    this.lines = [];
+    this.taken = [];
     g.save();
     g.beginPath();
     g.rect(l - b, t, W + 2 * b, H);
@@ -268,38 +381,39 @@ export abstract class MapCanvas {
     return g;
   }
 
-  /** A polyline through map coordinates. */
-  protected curve(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number], closed = false): void {
-    g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const [x, y] = this.px(...at(i));
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
-    }
-    if (closed) g.closePath();
-    g.lineJoin = 'round';
-  }
-
-  /** The white curve the point runs along. */
+  /** The curve the point runs along. */
   protected track(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number], closed = true): void {
-    this.curve(g, n, at, closed);
-    g.strokeStyle = 'rgba(0,0,0,0.3)';
-    g.lineWidth = 3.6;
-    g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,0.8)';
-    g.lineWidth = 1.5;
+    const first = this.px(...at(0));
+    let prev = first;
+    g.beginPath();
+    g.moveTo(...first);
+    for (let i = 1; i < n; i++) {
+      const p = this.px(...at(i));
+      g.lineTo(...p);
+      this.avoid(...prev, ...p);
+      prev = p;
+    }
+    if (closed) {
+      g.closePath();
+      this.avoid(...prev, ...first);
+    }
+    g.lineJoin = 'round';
+    g.strokeStyle = INK.curve;
+    g.lineWidth = 1.8;
     g.stroke();
   }
 
   /** A trail behind the point, thinning out; `at` returns null where it ends. */
-  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, rgb = '255,255,255', width = 3): void {
+  protected trail(g: CanvasRenderingContext2D, n: number, at: (i: number) => readonly [number, number] | null, width = 3.4): void {
     let prev = this.px(this.point.x, this.point.y);
+    g.strokeStyle = INK.curve;
     g.lineCap = 'round';
     for (let i = 1; i <= n; i++) {
       const q = at(i);
       if (!q) break;
       const p = this.px(...q);
-      g.strokeStyle = `rgba(${rgb},${(0.95 * (1 - i / n) ** 1.4).toFixed(3)})`;
+      this.avoid(...prev, ...p);
+      g.globalAlpha = 0.95 * (1 - i / n) ** 1.4;
       g.lineWidth = width * (1 - i / n) + 0.6;
       g.beginPath();
       g.moveTo(...prev);
@@ -307,47 +421,60 @@ export abstract class MapCanvas {
       g.stroke();
       prev = p;
     }
+    g.globalAlpha = 1;
   }
 
-  /** The point itself; with two colours it is split down the middle. */
-  protected dot(g: CanvasRenderingContext2D, colors: readonly string[]): void {
+  /** The point itself. */
+  protected dot(g: CanvasRenderingContext2D): void {
     const [x, y] = this.px(this.point.x, this.point.y);
+    const ring = (r: number, color: string, width: number) => {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.stroke();
+    };
     const age = (performance.now() - this.pulseAt) / 1100;
     if (age < 1) {
-      g.strokeStyle = `rgba(255,255,255,${1 - age})`;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(x, y, 9 + 46 * age, 0, 7);
-      g.stroke();
+      g.globalAlpha = 1 - age;
+      ring(8 + 34 * age, INK.dot, 1.5);
+      g.globalAlpha = 1;
     }
-    const glow = g.createRadialGradient(x, y, 0, x, y, 24);
-    glow.addColorStop(0, 'rgba(255,255,255,0.3)');
-    glow.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = glow;
-    g.fillRect(x - 24, y - 24, 48, 48);
-    const r = this.dragging || this.hover ? 8 : 6.5;
-    colors.forEach((c, i) => {
-      g.fillStyle = c;
-      g.beginPath();
-      if (colors.length === 1) g.arc(x, y, r, 0, 7);
-      else g.arc(x, y, r, i * Math.PI - Math.PI / 2, i * Math.PI + Math.PI / 2);
-      g.fill();
-    });
-    g.strokeStyle = '#f2f0eb';
-    g.lineWidth = 1.6;
+    const r = this.dragging || this.hover ? 7 : 5.5;
+    this.avoid(x - r, y - r, x + r, y + r);
+    this.avoid(x - r, y + r, x + r, y - r);
+    g.fillStyle = INK.dot;
     g.beginPath();
     g.arc(x, y, r, 0, 7);
-    g.stroke();
-    if (document.activeElement === this.front && this.front.matches(':focus-visible')) {
-      g.strokeStyle = '#c9bfa9';
-      g.beginPath();
-      g.arc(x, y, r + 5, 0, 7);
-      g.stroke();
-    }
+    g.fill();
+    ring(r, '#ffffff', 1.2);
+    if (document.activeElement === this.front && this.front.matches(':focus-visible')) ring(r + 5, INK.text, 1.2);
   }
 }
 
-/** Coverage of a line `width` px wide (half-width) at `dist` px from its middle. */
+const FONT = '11px "IBM Plex Sans", sans-serif';
+const NAME = '500 11px "IBM Plex Sans", sans-serif';
+
+const overlap = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+/** Whether the line piece at q[k] passes through a box. */
+function crosses(q: readonly number[], k: number, b: Box): boolean {
+  const [x, y] = [q[k]!, q[k + 1]!];
+  const [dx, dy] = [q[k + 2]! - x, q[k + 3]! - y];
+  let [lo, hi] = [0, 1];
+  for (const [p, d, a, z] of [[x, dx, b[0], b[2]], [y, dy, b[1], b[3]]] as const) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < a || p > z) return false;
+      continue;
+    }
+    const [u, v] = [(a - p) / d, (z - p) / d];
+    lo = Math.max(lo, Math.min(u, v));
+    hi = Math.min(hi, Math.max(u, v));
+  }
+  return lo <= hi;
+}
+
+/** Coverage of a line of half-width `width` px, at `dist` px from its middle. */
 export const line = (dist: number, width: number) => Math.max(0, Math.min(1, width + 0.5 - dist));
 
 /** Mixes b into a by t. */

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { App } from '../app/App';
 import type { ReadoutRow } from '../app/types';
 import { ShapeMap } from '../map/ShapeMap';
-import { ramp, type RGB } from '../map/MapCanvas';
+import { INK, ramp, type RGB } from '../map/MapCanvas';
 import { DAYS, ellipse, fly, RE, REAL_FIELD, tiltAt, type Flight } from '../physics/enceladus';
 import { planeAxes, type Orbit } from '../physics/kepler';
 import { flattening } from '../physics/kozai';
@@ -17,7 +17,7 @@ import type { Grid, Job } from '../worker/lifetimes.worker';
 import { ChapterBase, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#dcc08e';
+const COLOR = INK.dot;
 const ELLIPSE = '#a9c3cc';
 /** scene units per Enceladus radius (1 unit = 10 km) */
 const S = RE / 10;
@@ -26,6 +26,8 @@ const LONGEST = 20;
 /** days between samples of a flight */
 const DT = 1 / 720;
 const TRAIL = 700;
+/** starts each way in the grid from which the long-lived start is picked */
+const PICK = 65;
 /** Saturn as seen from Enceladus, drawn at a tenth of its distance and size */
 const NEARER = 10;
 
@@ -39,7 +41,9 @@ const DAYS_RAMP: RGB[] = [
   [152, 174, 176],
   [98, 129, 139],
 ];
-const daysColor = (d: number): RGB => ramp(DAYS_RAMP, Math.log(1 + 2.2 * Math.max(0, d)) / Math.log(1 + 2.2 * LONGEST));
+/** where a number of days stands on the colour scale, 0 to 1 */
+const daysPlace = (d: number) => Math.log(1 + 2.2 * Math.min(LONGEST, Math.max(0, d))) / Math.log(1 + 2.2 * LONGEST);
+const daysColor = (d: number): RGB => ramp(DAYS_RAMP, daysPlace(d));
 
 type Frame = 'turning' | 'still';
 
@@ -51,10 +55,11 @@ class Enceladus extends ChapterBase {
     'Enceladus is a small moon with an ocean under its ice, so people want a spacecraft in orbit around it. The trouble is Saturn, 238,000 km away and five million times heavier.',
     'Start on a round orbit 48 km up, tilted by 65°. Saturn’s pull stretches it a little more on every lap. The orbit keeps its size and turns <b>from round to oval</b>, until its low point is underground.',
     'The map shows every starting shape for this size and tilt: round in the middle, more oval towards the rim. The colour is <b>how long the spacecraft lasts</b>. <b>Drag the point</b> to pick another start.',
+    'The long-lived start is the best of about 3,200 tried. At 65°, a finer search finds longer ones, one of them lasting more than 19 days.',
   ];
   beats = [
     { id: 'crash', label: 'Round start, 65°' },
-    { id: 'best', label: 'The best start at 65°' },
+    { id: 'best', label: 'A long-lived start' },
     { id: 'polar', label: 'Over the poles' },
     { id: 'low', label: 'A low tilt survives' },
   ];
@@ -68,7 +73,7 @@ class Enceladus extends ChapterBase {
     { text: 'Enceladus’s mass, size and orbit: JPL', href: 'https://ssd.jpl.nasa.gov/sats/' },
     { text: 'Its uneven gravity (J2, C22): Iess et al. 2014', href: 'https://doi.org/10.1126/science.1250551' },
   ];
-  limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Enceladus’s own J2 and C22 are included, scaled to its mean radius of 252.1 km. Left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. Thin curves are the averaged theory.';
+  limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Enceladus’s own J2 and C22 are included, scaled to its mean radius of 252.1 km. Left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. The direction of the closest point is measured from there. Thin curves are the averaged theory.';
 
   readonly map: ShapeMap;
   private a = 300;
@@ -79,6 +84,8 @@ class Enceladus extends ChapterBase {
   private worker: Worker | null = null;
   private job = 0;
   private grid: Grid | null = null;
+  /** the grid the long-lived start is picked from; the finest one comes too late to wait for */
+  private pick: Grid | null = null;
   private bestWanted = false;
   private crashed = false;
   private lines!: { ellipse: FatLine; trail: Ribbon; future: FatLine };
@@ -96,12 +103,13 @@ class Enceladus extends ChapterBase {
         title: 'How long does each start last?',
         tag: 'Each point is a full flight, computed in your browser. The picture sharpens as more flights finish.',
         region: 'Map of starting orbits',
-        aria: 'Map of starting orbit shapes around Enceladus, coloured by days until impact. Drag the point, or use the arrow keys, to pick a start.',
+        bar: true,
+        aria: 'Map of starting orbit shapes around Enceladus, coloured by days until impact. Distance from the middle is eccentricity, the angle is the direction of the closest point. Drag the point, or use the arrow keys, to pick a start.',
       },
       { drag: (x, y) => this.hold(...this.map.toShape(x, y)), drop: () => this.release() },
       this.buttons(
         ['Round start', () => this.launch(0, 0), () => this.start.x === 0 && this.start.y === 0],
-        ['Longest-lived', () => this.toBest(), () => this.bestWanted],
+        ['Long-lived', () => this.toBest(), () => this.bestWanted],
         ['Fly it again', () => this.launch(this.start.x, this.start.y), () => false],
       ),
     );
@@ -114,6 +122,8 @@ class Enceladus extends ChapterBase {
       if (e.data.id !== this.job) return;
       this.grid = e.data;
       this.paint();
+      if (this.grid.n !== PICK) return;
+      this.pick = this.grid;
       if (this.bestWanted && !this.held) this.toBest();
     };
     this.moon ??= makeEnceladus(S);
@@ -135,7 +145,7 @@ class Enceladus extends ChapterBase {
   protected override leave(): void {
     this.worker?.terminate();
     this.worker = null;
-    this.grid = null;
+    this.grid = this.pick = null;
   }
 
   // ----- runs -------------------------------------------------------------------------------
@@ -145,7 +155,7 @@ class Enceladus extends ChapterBase {
     if (this.grid && a === this.a && tilt === this.tilt) return;
     this.a = a;
     this.tilt = tilt;
-    this.grid = null;
+    this.grid = this.pick = null;
     this.job++;
     this.worker?.postMessage({ id: this.job, setup: { a, tilt }, field: REAL_FIELD, extent: this.rim, horizon: LONGEST } satisfies Job);
     this.paint();
@@ -168,10 +178,10 @@ class Enceladus extends ChapterBase {
       K: Math.cos(this.tilt) ** 2,
       J: flattening(ENCELADUS.gm, ENCELADUS.j2, RE, (2 * Math.PI) / (ENCELADUS.period * 86400), this.a),
       rim,
-      rimText: `rim: eccentricity ${num(rim, 2)}, low point at the ground`,
-      legend: { title: 'days to impact', stops: [`${LONGEST}+`, '5', '1', '0'].map((t) => [t, daysColor(parseFloat(t))]) },
+      rimText: `touches the ground at ${num(rim, 2)}`,
+      bar: { title: 'days to impact', color: (u) => ramp(DAYS_RAMP, u), ticks: [0, 1, 2, 5, 10, LONGEST].map((v) => [daysPlace(v), v === LONGEST ? `${v}+` : `${v}`]) },
       paintOver: (x, y) => {
-        if (!g) return [40, 41, 42];
+        if (!g) return INK.block;
         // smooth between the four flights around this place
         const u = Math.max(0, Math.min(n - 1.001, ((x + 1) / 2) * (n - 1)));
         const v = Math.max(0, Math.min(n - 1.001, ((y + 1) / 2) * (n - 1)));
@@ -198,7 +208,7 @@ class Enceladus extends ChapterBase {
 
   private toBest(): void {
     this.bestWanted = true;
-    const g = this.grid;
+    const g = this.pick;
     if (!g) return;
     let best = -1;
     let at = 0;
@@ -373,7 +383,6 @@ class Enceladus extends ChapterBase {
         return [e.e * Math.cos(e.w), e.e * Math.sin(e.w)];
       },
       330,
-      COLOR,
       this.held,
     );
     this.map.setCaption(this.caption());
@@ -399,7 +408,7 @@ class Enceladus extends ChapterBase {
     const life = f.impact === Infinity ? `stays up for all ${LONGEST} days` : f.impact < 0.1 ? 'hits on the first lap' : `hits after ${num(f.impact, 1)} days`;
     if (this.held) return `This start ${life}.`;
     if (this.crashed) return f.impact === Infinity ? 'Still in orbit.' : 'The shape reached the rim: impact.';
-    if (!this.grid) return 'Flying every start on the map…';
+    if (!this.grid || (this.bestWanted && !this.pick)) return 'Flying every start on the map…';
     return `${this.start.x || this.start.y ? 'This start' : 'Round start: it'} ${life}.`;
   }
 

@@ -35,6 +35,17 @@ describe('a spacecraft around Enceladus', () => {
     for (const tilt of [30, 150]) expect(lifetime(0, 0, { a: 300, tilt: tilt * DEG }, REAL_FIELD, 60)).toBe(Infinity);
   });
 
+  it('has starts at 65 degrees that last longer than the best on the map’s grid', () => {
+    const setup = { a: 300, tilt: 65 * DEG };
+    const rim = 1 - RE / 300;
+    // the start the app picks from its 65 by 65 grid, and one from a finer search
+    const picked = lifetime(0.375 * rim, -0.1875 * rim, setup, REAL_FIELD, 40, 1e-11);
+    const finer = [1e-11, 1e-12].map((tol) => lifetime(-0.02126641, 0.06055156, setup, REAL_FIELD, 40, tol));
+    expect(picked).toBeCloseTo(10.5, 1);
+    for (const d of finer) expect(d).toBeGreaterThan(19);
+    expect(finer[0]).toBeCloseTo(finer[1]!, 2);
+  });
+
   it('keeps the Jacobi constant', () => {
     const f = fly(0.02, 0.01, { a: 300, tilt: 30 * DEG }, REAL_FIELD, 20, 1 / 240);
     const c0 = jacobi(f.states.subarray(0, 6), REAL_FIELD);

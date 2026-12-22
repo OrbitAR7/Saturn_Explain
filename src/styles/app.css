@@ -525,7 +525,7 @@ input[type='checkbox'] {
   font: 12px var(--font);
   color: var(--text-2);
   white-space: nowrap;
-  text-shadow: 0 0 5px #08090a, 0 0 2px #08090a;
+  text-shadow: 0 0 2px #08090a, 0 0 3px #08090a, 0 0 6px #08090a, 0 0 10px #08090a;
   will-change: transform;
 }
 
@@ -715,7 +715,7 @@ input[type='checkbox'] {
 }
 
 .label3d.probe {
-  color: #d9c39c;
+  color: #e3a873;
   font-size: 12px;
 }
 
@@ -725,11 +725,11 @@ input[type='checkbox'] {
 }
 
 .label3d.spin {
-  color: #c98f78;
+  color: #9fb4c4;
 }
 
 .label3d.twin {
-  color: #94b3c4;
+  color: #e8e6e0;
 }
 
 .label3d.epimetheus {
@@ -848,7 +848,7 @@ input[type='checkbox'] {
     background: var(--surface);
   }
   .map-box {
-    height: 250px;
+    height: 272px;
   }
   .left-panel {
     order: 3;

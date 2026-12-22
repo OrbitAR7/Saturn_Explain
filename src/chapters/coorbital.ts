@@ -118,7 +118,6 @@ class Coorbital implements Chapter {
       return b;
     };
     this.map = new PhaseMap(
-      { janus: JANUS, epimetheus: EPIMETHEUS },
       {
         drag: (phi, da) => this.hold(phi, da),
         drop: () => this.release(),

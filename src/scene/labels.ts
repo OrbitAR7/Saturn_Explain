@@ -5,6 +5,8 @@ export interface LabelOptions {
   place?: 'above' | 'below';
   /** radius of the body the label must clear, scene units */
   radius?: () => number;
+  /** a body in the middle: the label goes outside its outline, in the direction of its point */
+  around?: () => { middle: THREE.Vector3; radius: number };
 }
 
 interface Label extends LabelOptions {
@@ -12,11 +14,15 @@ interface Label extends LabelOptions {
   get: () => THREE.Vector3 | null;
 }
 
+type Box = [x0: number, y0: number, x1: number, y1: number];
+const hits = (b: Box, x: number, y: number, wide: number, tall: number) => b[0] < x + wide + 4 && b[2] > x - 4 && b[1] < y + tall && b[3] > y;
+
 /** HTML labels pinned to 3D points (projected each frame). */
 export class Labels {
   readonly root: HTMLElement;
   private readonly items = new Set<Label>();
   private readonly v = new THREE.Vector3();
+  private readonly m = new THREE.Vector3();
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
@@ -41,11 +47,12 @@ export class Labels {
 
   /** `insetRight` is the width on the right that a panel covers, px. */
   update(camera: THREE.PerspectiveCamera, w: number, h: number, insetRight = 0): void {
+    const placed: Box[] = [];
     for (const it of this.items) {
       const p = it.get();
       const dist = p ? camera.position.distanceTo(p) : 0;
       if (p) this.v.copy(p).project(camera);
-      if (!p || Math.abs(this.v.z) > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1) {
+      if (!p || Math.abs(this.v.z) > 1 || Math.abs(this.v.x) > 1 || Math.abs(this.v.y) > 1) {
         it.el.style.display = 'none';
         continue;
       }
@@ -56,12 +63,38 @@ export class Labels {
       const tall = it.el.offsetHeight;
       const clear = ((it.radius?.() ?? 0) * h) / (2 * dist * Math.tan((camera.fov * Math.PI) / 360));
       const right = w - insetRight - 6;
+      // keep clear of the camera buttons above and the note below
+      const top = 42;
+      const bottom = h - tall - (w < 600 || x < 320 ? 58 : 6);
       let lx = x + clear + 8;
       let ly = y - tall / 2;
-      if (it.place) {
+      if (it.around) {
+        const { middle, radius } = it.around();
+        this.m.copy(middle).project(camera);
+        const cx = (this.m.x * 0.5 + 0.5) * w;
+        const cy = (-this.m.y * 0.5 + 0.5) * h;
+        const body = (radius * h) / (2 * camera.position.distanceTo(middle) * Math.tan((camera.fov * Math.PI) / 360));
+        const far = Math.hypot(x - cx, y - cy);
+        const angle = far > 3 ? Math.atan2(y - cy, x - cx) : -0.6;
+        // try the point's own direction first, then turn away from labels already there
+        for (const turn of [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.7, -0.7]) {
+          const [c, s] = [Math.cos(angle + turn), Math.sin(angle + turn)];
+          const d = Math.max(body, far) + 8 + (Math.abs(c) * wide + Math.abs(s) * tall) / 2;
+          lx = Math.max(6, Math.min(right - wide, cx + d * c - wide / 2));
+          ly = Math.max(top, Math.min(bottom, cy + d * s - tall / 2));
+          if (!placed.some((b) => hits(b, lx, ly, wide, tall))) break;
+        }
+      } else if (it.place) {
         lx = Math.max(6, Math.min(right - wide, x - wide / 2));
-        ly = it.place === 'above' ? y - clear - tall - 8 : y + clear + 8;
-      } else if (lx + wide > right) lx = x - clear - 8 - wide;
+        const [above, below] = [y - clear - tall - 8, y + clear + 8];
+        ly = it.place === 'above' ? (above < top ? below : above) : below > bottom ? above : below;
+      } else {
+        if (lx + wide > right) lx = x - clear - 8 - wide;
+        ly = Math.max(top, Math.min(bottom, ly));
+      }
+      // still on top of another label: move just above or below it
+      for (const b of placed) if (hits(b, lx, ly, wide, tall)) ly = ly + tall / 2 < (b[1] + b[3]) / 2 ? b[1] - tall - 1 : b[3] + 1;
+      placed.push([lx, ly, lx + wide, ly + tall]);
       it.el.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px)`;
     }
   }

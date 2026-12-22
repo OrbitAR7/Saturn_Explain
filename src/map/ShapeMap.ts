@@ -1,28 +1,16 @@
 import { edge, F } from '../physics/kozai';
-import { CREAM, line, MapCanvas, mix, ramp, type MapEvents, type MapSpec, type RGB } from './MapCanvas';
+import { css, INK, line, MapCanvas, mix, type MapEvents, type MapSpec, type Place, type RGB } from './MapCanvas';
 
-const WARM: RGB[] = [
-  [214, 200, 172],
-  [186, 163, 132],
-  [146, 124, 104],
-  [104, 91, 83],
-  [68, 64, 62],
-];
-const COOL: RGB[] = [
-  [66, 80, 87],
-  [92, 113, 121],
-  [128, 151, 156],
-  [172, 189, 188],
-];
-
-export interface Legend {
+/** A colour bar beside the map; places on it run from 0 (bottom) to 1. */
+export interface ColorBar {
   title: string;
-  stops: [text: string, color: RGB][];
+  color: (u: number) => RGB;
+  ticks: [u: number, text: string][];
 }
 
 /**
  * The plane of an orbit's shape: how oval it is (distance from the middle) and which way its
- * long axis points (direction). Coloured by the averaged Hamiltonian F at a fixed
+ * long axis points (direction), with level curves of the averaged Hamiltonian F at a fixed
  * (1 - e^2) cos^2 i. Used for the outer moons, and close in for a spacecraft at Enceladus.
  */
 export class ShapeMap extends MapCanvas {
@@ -33,15 +21,15 @@ export class ShapeMap extends MapCanvas {
   /** eccentricity at the rim, beyond which there is no orbit or no height left */
   private rim = 1;
   private rimText = '';
-  private legend: Legend | null = null;
+  private bar: ColorBar | null = null;
 
-  constructor(spec: Omit<MapSpec, 'x' | 'y' | 'square' | 'step' | 'pad'>, on: MapEvents, footer: HTMLElement) {
-    super({ ...spec, x: [-1.06, 1.06], y: [-1.06, 1.06], square: true, step: [0.03, 0.03], pad: { l: 12, r: 12, t: 6, b: 6 } }, on, footer);
+  constructor(spec: Omit<MapSpec, 'x' | 'y' | 'square' | 'step' | 'pad' | 'bleed'> & { bar?: boolean }, on: MapEvents, footer: HTMLElement) {
+    super({ ...spec, x: [-1, 1], y: [-1, 1], square: true, step: [0.03, 0.03], pad: { l: 24, r: spec.bar ? 74 : 24, t: 20, b: 52 }, bleed: 8 }, on, footer);
   }
 
   /** Coordinates on this map are in units of the rim. */
-  setup(o: { K: number; J: number; rim: number; rimText: string; paintOver?: (x: number, y: number) => RGB | null; legend?: Legend }): void {
-    Object.assign(this, { paintOver: null, legend: null, ...o });
+  setup(o: { K: number; J: number; rim: number; rimText: string; paintOver?: (x: number, y: number) => RGB | null; bar?: ColorBar }): void {
+    Object.assign(this, { paintOver: null, bar: null, ...o });
     this.repaint();
   }
 
@@ -76,81 +64,78 @@ export class ShapeMap extends MapCanvas {
       (s, slope, x, y) => {
         if (Number.isNaN(s)) return null;
         const over = this.paintOver?.(x, y);
-        let c: readonly number[] = over ?? (s < 0 ? ramp(COOL, -s) : ramp(WARM, s ** 0.8));
-        const dim = over ? 1 : 0.82;
-        c = [c[0]! * dim, c[1]! * dim, c[2]! * dim];
         const gap = s < 0 ? 0.25 : 1 / 8;
-        const ok = Number.isFinite(slope);
-        const a = ok ? (over ? 0.2 : 0.3) * line(Math.abs(s - gap * Math.round(s / gap)) / slope, 0.5 * d) * Math.min(1, (0.25 * gap) / slope / 1.5) : 0;
-        const b = ok && islands && !over ? 0.95 * line(Math.abs(s) / slope, 0.7 * d) * (Math.hypot(x, y) > 0.03 ? 1 : 0) : 0;
-        return mix(mix(c, [255, 255, 255], a), CREAM, b);
+        const near = Number.isFinite(slope);
+        const a = near ? line(Math.abs(s - gap * Math.round(s / gap)) / slope, 0.5 * d) * Math.min(1, (0.25 * gap) / slope / 1.5) : 0;
+        if (over) return mix(over, [255, 255, 255], 0.14 * a);
+        const b = near && islands && Math.hypot(x, y) > 0.03 ? line(Math.abs(s) / slope, 0.75 * d) : 0;
+        return mix(mix(s < 0 ? INK.tint : INK.bg, INK.contour, a), INK.edge, b);
       },
     );
     const [cx, cy] = this.px(0, 0);
     const [s] = this.scale;
-    g.strokeStyle = 'rgba(255,240,214,0.75)';
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.arc(cx, cy, s, 0, 7);
-    g.stroke();
-    // rings of equal eccentricity
-    g.font = '11px "IBM Plex Sans", sans-serif';
-    const step = [0.02, 0.05, 0.1, 0.2, 0.25].find((v) => rim / v <= 5.01) ?? 0.25;
-    for (let e = step; e < rim * 0.93; e += step) {
-      g.strokeStyle = 'rgba(255,240,214,0.16)';
+    const ring = (r: number, color: string) => {
+      g.strokeStyle = color;
       g.lineWidth = 1;
       g.beginPath();
-      g.arc(cx, cy, (e / rim) * s, 0, 7);
+      g.arc(cx, cy, r, 0, 7);
       g.stroke();
-      const a = -0.72;
-      this.name(g, e.toFixed(2), cx + (e / rim) * s * Math.cos(a) + 2, cy - (e / rim) * s * Math.sin(a), 'rgba(255,240,214,0.75)', 'left');
-    }
-    const [l, t, W] = this.plot;
-    this.name(g, 'round', cx, cy + 14, 'rgba(255,246,228,0.85)');
-    // the corners beside the disc
+    };
+    for (const e of this.rings()) ring((e / rim) * s, 'rgba(255,255,255,0.13)');
+    ring(s, INK.frame);
+    // directions around the rim
     g.font = '11px "IBM Plex Sans", sans-serif';
-    g.fillStyle = '#9a9893';
-    g.textAlign = 'left';
-    this.corner(g, this.rimText, l, t + 10, s);
-    if (this.legend) {
-      const { title, stops } = this.legend;
-      const x = l + W - 11;
-      g.textAlign = 'right';
-      g.fillText(title, l + W, t + 10);
-      stops.forEach(([text, c], i) => {
-        const y = t + 20 + i * 15;
-        g.fillStyle = `rgb(${c.join(',')})`;
-        g.fillRect(x, y, 11, 11);
-        g.fillStyle = '#9a9893';
-        g.fillText(text, x - 5, y + 9.5);
-      });
-    } else {
-      g.textAlign = 'right';
-      g.fillText('up: 90°', l + W, t + 10);
-      g.fillText('right: 0°', l + W, t + 24);
+    g.fillStyle = INK.text;
+    g.textAlign = 'center';
+    for (let k = 0; k < 360; k += 15) {
+      const [c, n] = [Math.cos((k * Math.PI) / 180), Math.sin((k * Math.PI) / 180)];
+      const inner = s - (k % 45 ? 3 : 6);
+      g.beginPath();
+      g.moveTo(cx + s * c, cy - s * n);
+      g.lineTo(cx + inner * c, cy - inner * n);
+      g.stroke();
+      if (k % 45 === 0) g.fillText(`${k}°`, cx + (s + 15) * c + 2, cy - (s + 11) * n + 4);
     }
+    const [, t, , H] = this.plot;
+    g.fillText('around: direction of the closest point', cx, t + H + 34);
+    g.fillText(`outwards: eccentricity (${this.rimText})`, cx, t + H + 49);
+    if (this.bar) this.paintBar(g, this.bar);
   }
 
-  /** Text in the top left corner, each row as long as the disc allows. */
-  private corner(g: CanvasRenderingContext2D, text: string, x: number, y: number, s: number): void {
-    const [, t, W, H] = this.plot;
-    const room = (py: number) => {
-      const up = t + H / 2 - py;
-      return W / 2 - (up < s ? Math.sqrt(s * s - up * up) : 0) - 8;
-    };
-    let row = '';
-    for (const word of text.split(' ')) {
-      if (row && g.measureText(`${row} ${word}`).width > room(y + 4)) {
-        g.fillText(row, x, y);
-        y += 14;
-        row = word;
-      } else row = row ? `${row} ${word}` : word;
+  /** Eccentricities that get a circle and a number. */
+  private rings(): number[] {
+    const step = [0.02, 0.05, 0.1, 0.2, 0.25].find((v) => this.rim / v <= 5.01) ?? 0.25;
+    const out: number[] = [];
+    for (let e = step; e < this.rim * 0.93; e += step) out.push(e);
+    return out;
+  }
+
+  private paintBar(g: CanvasRenderingContext2D, { title, color, ticks }: ColorBar): void {
+    const [, t, , H] = this.plot;
+    const x = this.w - 40;
+    const wide = 11;
+    for (let i = 0; i < H; i++) {
+      g.fillStyle = css(color(1 - (i + 0.5) / H));
+      g.fillRect(x, t + i, wide, 1.5);
     }
-    g.fillText(row, x, y);
+    g.strokeStyle = INK.frame;
+    g.strokeRect(Math.round(x) - 0.5, Math.round(t) - 0.5, wide + 1, Math.round(H) + 1);
+    g.fillStyle = INK.text;
+    g.textAlign = 'right';
+    g.fillText(title, this.w - 4, t - 9);
+    g.textAlign = 'left';
+    for (const [u, text] of ticks) {
+      const y = t + (1 - u) * H;
+      g.beginPath();
+      g.moveTo(x + wide, y);
+      g.lineTo(x + wide + 4, y);
+      g.stroke();
+      g.fillText(text, x + wide + 7, y + 4);
+    }
   }
 
   /** The point and trail in eccentricity-vector coordinates; `curve` is the averaged path, if any. */
-  draw(p: { x: number; y: number }, curve: { x: ArrayLike<number>; y: ArrayLike<number> } | null, trail: (i: number) => readonly [number, number] | null, n: number, color: string, held: boolean): void {
+  draw(p: { x: number; y: number }, curve: { x: ArrayLike<number>; y: ArrayLike<number> } | null, trail: (i: number) => readonly [number, number] | null, n: number, held: boolean): void {
     const k = 1 / this.rim;
     this.point = { x: p.x * k, y: p.y * k };
     const g = this.begin();
@@ -160,9 +145,19 @@ export class ShapeMap extends MapCanvas {
       this.trail(g, n, (i) => {
         const q = trail(i);
         return q && [q[0] * k, q[1] * k];
-      }, '255,255,255', 2.4);
-    this.dot(g, [color]);
+      }, 2.6);
+    this.dot(g);
+    this.numbers(g);
     g.restore();
+  }
+
+  /** The eccentricity of each circle, along whichever direction is free. */
+  private numbers(g: CanvasRenderingContext2D): void {
+    const [cx, cy] = this.px(0, 0);
+    const [s] = this.scale;
+    const es = this.rings();
+    const along = (deg: number): Place[] => es.map((e) => [cx + (e / this.rim) * s * Math.cos((deg * Math.PI) / 180), cy - (e / this.rim) * s * Math.sin((deg * Math.PI) / 180)]);
+    this.tags(g, 'e', es.map((e) => e.toFixed(2)), [-45, 45, -135, 135, -65, 65, -115, 115, -20, 20, 160, -160].map(along), css(INK.bg, this.bar ? 0.6 : 1));
   }
 
   /** A dragged point in eccentricity-vector coordinates. */

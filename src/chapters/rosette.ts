@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { App } from '../app/App';
 import type { ReadoutRow } from '../app/types';
+import { INK } from '../map/MapCanvas';
 import { WellMap } from '../map/WellMap';
 import { PANDORA, PROMETHEUS } from '../physics/moons';
 import { apsidalRate, DAYS, J2, momentum, potential, R, Rosette, roundRadius, SPEED, turning } from '../physics/rosette';
@@ -13,7 +14,7 @@ import { segmented, type Binding } from '../ui/widgets';
 import { ChapterBase, checkCard, DEG } from './base';
 import { GLYPHS } from './glyphs';
 
-const COLOR = '#cfa878';
+const COLOR = INK.dot;
 const UNIT = R * KM;
 /** points drawn per loop, and most loops kept in the drawing */
 const PER = 90;
@@ -30,7 +31,7 @@ class RosetteChapter extends ChapterBase {
   body = [
     'Around a perfect sphere an orbit closes: the probe comes back to where it started and repeats the same ellipse for ever.',
     'Saturn is not a sphere. It spins fast and bulges at the equator, so gravity there is a little stronger close in. The probe swings round <b>slightly more than one full turn</b> between one close pass and the next, and the ellipse slowly turns into a rosette.',
-    'The map keeps only the distance and how fast it changes. There the path <b>closes every time</b>. What fails to close is the angle, which the map leaves out. <b>Drag the point</b> to try other orbits.',
+    'The map keeps only the distance and how fast it changes, the radial speed. There the path <b>closes every time</b>. What fails to close is the angle, which the map leaves out. <b>Drag the point</b> to try other orbits.',
   ];
   beats = [
     { id: 'petals', label: 'See the turning (20×)' },
@@ -92,7 +93,7 @@ class RosetteChapter extends ChapterBase {
     for (const o of [this.lines.path, this.lines.trail.object, this.lines.apse.object]) o.renderOrder = 3;
     add(this.probe);
     app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'above', radius: () => 4 });
-    app.scene.labels.add('closest point', () => (this.lines.apse.object.visible ? this.apse(tmp2) : null), 'small');
+    app.scene.labels.add('closest point', () => (this.lines.apse.object.visible ? this.apse(tmp2) : null), 'small', { around: () => ({ middle: app.scene.saturn.position, radius: 0 }) });
   }
 
   // ----- runs -------------------------------------------------------------------------------
@@ -109,7 +110,7 @@ class RosetteChapter extends ChapterBase {
     this.begin(RP, 0, 0);
   }
 
-  /** Starts a run at distance r with in-out speed v, at the present longitude unless told otherwise. */
+  /** Starts a run at distance r with radial speed v, at the present longitude unless told otherwise. */
   private begin(r: number, v: number, th = this.longitude()): void {
     const E = v * v / 2 + potential(r, this.h, this.j);
     const t = turning(E, this.h, this.j);
@@ -235,7 +236,7 @@ class RosetteChapter extends ChapterBase {
     L.apse.set(this.buf, 2);
 
     const t = this.t0 + this.elapsed / DAYS;
-    this.map.draw(p, this.orbit, (i) => (loops * 100 > i ? this.orbit.at(t - (i / 100) * this.orbit.period) : null), COLOR, this.held);
+    this.map.draw(p, this.orbit, (i) => (loops * 100 > i ? this.orbit.at(t - (i / 100) * this.orbit.period) : null), this.held);
     this.map.setCaption(this.caption(loops));
   }
 

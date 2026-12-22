@@ -1,19 +1,13 @@
 import { section, TAU } from '../physics/hyperion';
-import { MapCanvas, type MapEvents } from './MapCanvas';
+import { css, INK, MapCanvas, ticks, type MapEvents, type Place } from './MapCanvas';
+import { REGULAR, SEA } from './spinSeeds';
 
 /** largest spin rate on the map, turns per orbit */
 export const P_MAX = 3.75;
 const P_MIN = -0.35;
 
-/** Starts for the background: long axis at periapsis, spin rate; islands first, then the sea, which is one long run. */
-const SEEDS: [th: number, p: number, color: string, dots: number][] = [
-  ...[0.1, 0.25, 0.42, 0.55].map((d): [number, number, string, number] => [0, 0.552 + d * 0.5, '#9dbdb4', 260]),
-  ...[2.3, 2.36, 2.42, 2.47].map((p): [number, number, string, number] => [0, p, '#cfa878', 260]),
-  ...[1.9, 1.93, 1.96].map((p): [number, number, string, number] => [Math.PI / 2, p, '#b2a1b8', 260]),
-  ...[2.72, 2.76, 3.16, 3.2, 3.3, 3.42, 3.5, 3.6, 3.68].map((p): [number, number, string, number] => [0, p, '#93a5ba', 260]),
-  ...[2.62, 2.9, 3.05].map((p): [number, number, string, number] => [Math.PI / 2, p, '#93a5ba', 260]),
-  [Math.PI / 2, 1, '#97907f', 10000],
-];
+/** Starts for the background and how many dots each gets. */
+const SEEDS: [th: number, p: number, color: string, dots: number][] = [...REGULAR.map(([th, p]): [number, number, string, number] => [th, p, INK.curve, 260]), [...SEA, INK.sea, 10000]];
 
 interface Dots {
   xy: Float32Array;
@@ -43,7 +37,7 @@ export class SpinMap extends MapCanvas {
         x: [-90, 90],
         y: [P_MIN, P_MAX],
         step: [3, 0.05],
-        bleed: 0,
+        bleed: 6,
       },
       on,
       footer,
@@ -83,7 +77,7 @@ export class SpinMap extends MapCanvas {
     const [l, t, W, H] = this.plot;
     this.dots.forEach((d, i) => {
       g.fillStyle = d.color;
-      g.globalAlpha = d.xy.length > 2000 ? 0.62 : 0.85;
+      g.globalAlpha = d.xy.length > 2000 ? 0.55 : 1;
       const s = d.xy.length > 2000 ? 1.05 : 1.25;
       for (let k = this.painted[i]!; k < d.n; k++) {
         const [x, y] = this.px(d.xy[2 * k]!, d.xy[2 * k + 1]!);
@@ -96,59 +90,48 @@ export class SpinMap extends MapCanvas {
 
   protected paint(g: CanvasRenderingContext2D): void {
     const [l, t, W, H] = this.plot;
-    g.fillStyle = '#17191b';
+    g.fillStyle = css(INK.bg);
     g.fillRect(l, t, W, H);
     this.painted = SEEDS.map(() => 0);
     this.paintDots(g);
     this.axes(g, {
-      x: [
-        [-90, '−90°'],
-        [-45, '−45°'],
-        [0, 'at Saturn'],
-        [45, '45°'],
-        [90, '90°'],
-      ],
-      y: [0, 1, 2, 3].map((v) => [v, `${v}`]),
-      xName: 'where the long axis points',
-      yName: 'turns per orbit',
+      x: ticks([-90, -45, 0, 45, 90]),
+      y: ticks([0, 1, 2, 3]),
+      xName: 'long axis from the Saturn direction (degrees)',
+      yName: 'spin rate (turns per orbit)',
     });
   }
 
-  draw(p: { x: number; y: number }, history: { x: number; y: number }[], color: string, twin: { x: number; y: number }[] | null): void {
+  draw(p: { x: number; y: number }, history: { x: number; y: number }[], twin: { x: number; y: number }[] | null, twinColor: string): void {
     this.point = p;
     const g = this.begin();
     if (!g) return;
-    const all = (h: { x: number; y: number }[], c: string) => {
+    const all = (h: { x: number; y: number }[], color: string) => {
       h.forEach((q, k) => {
         const age = h.length - k;
         const [x, y] = this.px(q.x, q.y);
-        g.globalAlpha = Math.max(0.55, 1 - age / 30);
-        g.fillStyle = 'rgba(0,0,0,0.7)';
-        const r = age < 8 ? 3.6 - 0.2 * age : 2;
+        const r = age < 8 ? 3.4 - 0.2 * age : 1.8;
+        g.globalAlpha = Math.max(0.6, 1 - age / 30);
+        g.fillStyle = css(INK.bg);
         g.beginPath();
-        g.arc(x, y, r + 1.2, 0, 7);
+        g.arc(x, y, r + 1, 0, 7);
         g.fill();
-        g.fillStyle = c;
+        g.fillStyle = color;
         g.beginPath();
         g.arc(x, y, r, 0, 7);
         g.fill();
+        // names may cover old dots, but not the latest ones
+        if (age < 8) this.avoid(x - r, y, x + r, y);
       });
       g.globalAlpha = 1;
     };
-    if (twin) all(twin, '#94b3c4');
-    all(history, '#ffffff');
-    const label = (text: string, th: number, rate: number) => {
-      const [x, y] = this.px(th, rate);
-      g.font = '500 11px "IBM Plex Sans", sans-serif';
-      const w = g.measureText(text).width;
-      g.fillStyle = 'rgba(23,25,27,0.75)';
-      g.fillRect(x - w / 2 - 4, y - 8, w + 8, 16);
-      this.name(g, text, x, y);
-    };
-    label('once per orbit', 0, 0.3);
-    label('twice per orbit', 0, 2.12);
-    label('chaotic sea', -58, 1.45);
-    this.dot(g, [color]);
+    if (twin) all(twin, twinColor);
+    all(history, INK.dot);
+    this.dot(g);
+    const at = (...q: [number, number][]): Place[] => q.map(([th, rate]) => this.px(th, rate));
+    this.tag(g, 'once per orbit', at([0, 0.2], [0, 1.08], [40, 0.6], [-40, 0.6]));
+    this.tag(g, 'twice per orbit', at([0, 1.98], [42, 2.0], [-42, 2.0]));
+    this.tag(g, 'chaotic sea', at([-58, 1.45], [58, 1.45], [-30, 1.4], [30, 1.4], [0, 1.5]));
     g.restore();
   }
 }
