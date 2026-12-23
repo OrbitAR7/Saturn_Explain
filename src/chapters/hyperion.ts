@@ -9,10 +9,11 @@ import { HYPERION } from '../physics/moons';
 import { makeHyperion } from '../scene/hyperionBody';
 import { FatLine } from '../scene/lines';
 import { KM } from '../scene/saturnBody';
+import { h } from '../ui/dom';
 import { num } from '../ui/format';
 import { checkbox, segmented, type Binding } from '../ui/widgets';
-import { ChapterBase, DEG } from './base';
-import { GLYPHS } from './glyphs';
+import { DEG } from './base';
+import { Told, type Words } from './told';
 
 const COLOR = INK.dot;
 const TWIN = '#e8e6e0';
@@ -41,25 +42,20 @@ interface Body {
   y: Float64Array;
 }
 
-class HyperionChapter extends ChapterBase {
-  id = 'hyperion';
-  title = 'The moon that tumbles';
-  glyph = GLYPHS.hyperion;
-  body = [
-    'Our Moon always shows us the same face. Hyperion can’t. It is shaped like a potato, and its oval orbit keeps changing how hard Saturn twists it. Its spin is <b>chaotic</b>: nobody can say which way it will point a year from now. Here it starts with its spin axis tipped by 45°, so it tumbles from the first orbit.',
-    'Look once per orbit, at the closest pass. The map marks where the long axis points and how fast it turns. Smooth curves are steady spins. The scattered dots are <b>one single motion</b> that wanders everywhere in the sea.',
-    '<b>Click or drag</b> to start Hyperion in another way.',
-  ];
-  beats = [
-    { id: 'sea', label: 'In the chaotic sea' },
+class HyperionChapter extends Told {
+  scenes = [
     { id: 'twin', label: 'Two nearly equal starts' },
+    { id: 'sea', label: 'In the chaotic sea' },
     { id: 'once', label: 'Can it keep one face to Saturn?' },
     { id: 'twice', label: 'A steady spin' },
+    { id: 'held', label: 'Spin axis held upright' },
   ];
   rates = [
     { days: 1, label: '1 d/s' },
     { days: 5, label: '5 d/s' },
+    { days: 10, label: '10 d/s' },
     { days: 25, label: '25 d/s' },
+    { days: 60, label: '60 d/s' },
     { days: 200, label: '200 d/s' },
   ];
   sources = [
@@ -68,7 +64,8 @@ class HyperionChapter extends ChapterBase {
   ];
   limits = 'The map is for a Hyperion whose spin axis is held upright. The real one is free to tip over, and then six numbers describe its spin, not two, so its dots need not stay on the map’s curves. The orbit is a fixed ellipse with eccentricity 0.1, the 1984 values are used for the shape, and Titan and tides are left out. The pits and bumps on the surface are invented.';
 
-  readonly map: SpinMap;
+  protected readonly map: SpinMap;
+  protected override readonly starts: HTMLElement;
   private mode: Mode = 'tipped';
   private twinOn = false;
   private seed = { th: Math.PI / 2, p: 1 };
@@ -87,15 +84,14 @@ class HyperionChapter extends ChapterBase {
   private readonly col = new Float32Array(3 * N);
   private readonly tips = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
-  constructor() {
-    super();
-    this.map = new SpinMap(
-      { drag: (x, y) => this.hold(x, y), drop: () => this.release() },
-      this.buttons(
+  constructor(words: Words) {
+    super(words);
+    this.map = new SpinMap({ drag: (x, y) => this.hold(x, y), drop: () => this.release() });
+    this.starts = this.buttons(
+        'Places on the map',
         ['Chaotic sea', () => this.pick(Math.PI / 2, 1, 'tipped'), () => this.is(Math.PI / 2, 1)],
         ['Once per orbit', () => this.pick(0, 0.552, 'free'), () => this.is(0, 0.552)],
         ['Twice per orbit', () => this.pick(0, 2.3, 'free'), () => this.is(0, 2.3)],
-      ),
     );
   }
 
@@ -119,9 +115,9 @@ class HyperionChapter extends ChapterBase {
     this.lines.orbit.set(this.buf, N);
     const near = { around: () => ({ middle: this.at, radius: 1.05 * AXES.x }) };
     const close = (k: number, on = () => true) => () => (this.cam !== 'orbit' && on() && !this.behind(this.tips[k]!) ? this.tips[k]! : null);
-    app.scene.labels.add('long axis', close(0), 'probe', near);
-    app.scene.labels.add('spin axis', close(1), 'spin', near);
-    app.scene.labels.add('twin’s long axis', close(2, () => this.twin !== null), 'twin', near);
+    app.scene.labels.add(this.words.graph ? 'long end' : 'Hyperion', close(0), 'probe', near);
+    app.scene.labels.add('spin axis', close(1, () => this.words.graph), 'spin', near);
+    app.scene.labels.add('the copy', close(2, () => this.twin !== null), 'twin', near);
     app.scene.labels.add('to Saturn', close(3, () => this.cam === 'fixed'), 'small', near);
     app.scene.labels.add('Hyperion', () => (this.cam === 'orbit' ? this.at : null), 'small', { place: 'below', radius: () => AXES.x });
   }
@@ -166,11 +162,11 @@ class HyperionChapter extends ChapterBase {
     this.app!.notify();
   }
 
-  beat(id: string): void {
+  protected beat(id: string): void {
     this.beatId = id;
-    this.mode = id === 'once' || id === 'twice' ? 'free' : 'tipped';
+    this.mode = id === 'held' ? 'upright' : id === 'once' || id === 'twice' ? 'free' : 'tipped';
     this.twinOn = id === 'twin';
-    this.app!.rate = id === 'twin' || id === 'once' ? 25 : 5;
+    this.app!.rate = { twin: 10, once: 25, held: 60 }[id] ?? 5;
     if (id === 'once') this.set(0, 0.552, true);
     else if (id === 'twice') this.set(0, 2.3, true);
     else this.set(Math.PI / 2, 1, true);
@@ -180,7 +176,7 @@ class HyperionChapter extends ChapterBase {
   // ----- camera -----------------------------------------------------------------------------
 
   private cam: Camera = 'fixed';
-  cameraViews = [
+  protected views = [
     { label: 'Fixed directions', go: () => this.look('fixed') },
     { label: 'Turn with Saturn', go: () => this.look('saturn') },
     { label: 'Whole orbit', go: () => this.look('orbit') },
@@ -225,7 +221,7 @@ class HyperionChapter extends ChapterBase {
     const o = radiusAnomaly(t, ECC);
     const centred = this.cam !== 'orbit';
     const turning = this.cam === 'saturn';
-    this.note(`Hyperion is drawn ${BIGGER} times too large. Saturn and the orbit are to scale.${turning ? ' The sunlight is held still in this view.' : ''}${this.twin ? ' Of the twin, only its long axis is drawn.' : ''}`);
+    this.note(`Hyperion is drawn ${BIGGER} times too large. Saturn and the orbit are to scale.${turning ? ' The sunlight is held still in this view.' : ''}${this.twin ? ' Of the copy, only a line along its length is drawn.' : ''}`);
     // Hyperion in the middle, with fixed directions or turned so that Saturn stays behind it
     const turnAt = (f: number) => (turning ? BEHIND - f : 0);
     const turn = turnAt(o.f);
@@ -270,6 +266,7 @@ class HyperionChapter extends ChapterBase {
     this.at.toArray(this.buf, 0);
     this.tips[1]!.copy(this.at).addScaledVector(dir, 1.25 * AXES.x).toArray(this.buf, 3);
     this.lines.pole.set(this.buf, 2);
+    this.lines.pole.visible = this.words.graph || !this.twin;
     // the line to Saturn, cut short in the fixed view; it lights up at each closest pass
     const age = (performance.now() - this.flash) / 600;
     this.lines.line.material.color.set(this.cam === 'fixed' ? '#8d9298' : '#63605a').lerp(tint.set('#e8e2d4'), Math.max(0, 1 - age));
@@ -314,17 +311,29 @@ class HyperionChapter extends ChapterBase {
   }
 
   private caption(): string {
-    if (!this.map.done) return 'Filling in the map…';
+    if (!this.map.done && this.words.graph) return 'Filling in the map…';
     if (this.held) return this.mode === 'upright' ? 'Let go to start here.' : 'Let go to start here, spin axis nearly upright.';
-    if (this.twin) return this.apart > 20 ? `After ${num(this.app!.day / HYPERION.period, 1)} orbits the two no longer agree.` : `Started ${NUDGE}° apart, now ${num(this.apart, 1)}° apart.`;
+    if (this.twin) return this.apart > 20 ? `After ${num(this.app!.day / HYPERION.period, 1)} trips the two no longer agree.` : `Started ${NUDGE}° apart, now ${num(this.apart, 1)}° apart.`;
     if (this.mode === 'tipped') return 'Its axis is tipped, so its dots leave the flat map’s curves.';
+    if (this.mode === 'upright') return this.sea() ? 'No pattern: this start is in the chaotic sea.' : 'The dots stay on a curve: a steady spin.';
     if (this.mode === 'free' && this.tipped > 30) return 'It has tipped over, so its dots leave the flat map’s curves.';
     return 'A new orange dot at each closest pass to Saturn.';
   }
 
   // ----- panel ------------------------------------------------------------------------------
 
-  override controls(_app: App, b: Binding[]): HTMLElement[] {
+  /** Whether the present start wanders: its dots spread over a wide range of spins. */
+  private sea(): boolean {
+    let [lo, hi] = [Infinity, -Infinity];
+    for (const q of this.main.history) [lo, hi] = [Math.min(lo, q.y), Math.max(hi, q.y)];
+    return this.is(Math.PI / 2, 1) || hi - lo > 0.75;
+  }
+
+  override controls(): HTMLElement[] {
+    return this.words.graph ? [] : [h('button', { type: 'button', class: 'btn do', onclick: () => (this.beat('twin'), this.app!.notify()) }, 'Start both again')];
+  }
+
+  protected override knobs(_app: App, b: Binding[]): HTMLElement[] {
     return [
       segmented<Mode>(
         'Spin axis',
@@ -342,7 +351,7 @@ class HyperionChapter extends ChapterBase {
         b,
       ),
       checkbox(
-        `Add a twin, turned by ${NUDGE}°`,
+        `Add a copy, turned by ${NUDGE}°`,
         () => this.twinOn,
         (on) => {
           this.twinOn = on;
@@ -353,22 +362,21 @@ class HyperionChapter extends ChapterBase {
     ];
   }
 
+  private get turns(): number {
+    return Math.hypot(this.main.y[4]!, this.main.y[5]!, this.main.y[6]!);
+  }
+
   readout(): ReadoutRow[] {
-    const w = Math.hypot(this.main.y[4]!, this.main.y[5]!, this.main.y[6]!);
+    const trips = { label: 'Trips round Saturn so far', value: num(this.app ? this.app.day / HYPERION.period : 0, 1) };
+    if (this.words.graph) return [{ label: 'Spin now', value: `${num(this.turns, 1)} turns per trip`, color: COLOR }, trips];
+    return [...(this.twin ? [{ label: 'The two point apart by', value: `${num(this.apart, this.apart < 10 ? 1 : 0)}°`, color: TWIN }] : []), trips];
+  }
+
+  protected override values(): ReadoutRow[] {
     return [
-      { label: 'Spin now', value: `${num(w, 2)} turns per orbit`, color: COLOR },
-      { label: 'Tipped over by', value: `${num(this.tipped)}°`, color: SPIN },
-      { label: 'Orbits so far', value: num(this.app ? this.app.day / HYPERION.period : 0, 1) },
-      ...(this.twin ? [{ label: 'Twin points off by', value: `${num(this.apart, 1)}°`, color: TWIN }] : []),
+      { label: 'Spin now', value: `${num(this.turns, 2)} turns per orbit` },
+      { label: 'Spin axis tipped over by', value: `${num(this.tipped)}°` },
     ];
-  }
-
-  clock(app: App): { label: string; value: string } {
-    return { label: 'T+ ', value: `${num(app.day, app.rate < 25 ? 1 : 0)} d` };
-  }
-
-  frameName(): string {
-    return { fixed: 'Centred on Hyperion, not turning: Saturn goes round it', saturn: 'Centred on Hyperion, turning so that Saturn stays behind it', orbit: 'Hyperion’s orbit, seen from outside' }[this.cam];
   }
 
   describe(): string {
@@ -401,4 +409,39 @@ function spinAxis(y: Float64Array, turn: number, out: THREE.Vector3): THREE.Vect
   return out.set(y[4]!, y[5]!, y[6]!).normalize().applyQuaternion(q.set(y[1]!, y[2]!, y[3]!, y[0]!)).applyMatrix4(STAND).applyAxisAngle(UP, turn);
 }
 
-export const hyperionChapter = () => new HyperionChapter();
+export const tumbleStep = () =>
+  new HyperionChapter({
+    id: 'tumble',
+    title: 'Even a spin can be scrambled',
+    body: [
+      'This time the orbit stays and the spin changes. Hyperion is a moon shaped like a potato. On its oval orbit Saturn’s pull twists it now harder, now softer, so it tumbles.',
+      'Here Hyperion and an exact copy start just <b>0.1°</b> apart. For a trip or two they agree. After about three they point different ways.',
+      'This is <b>chaos</b>: a difference too small to see grows until nobody can say what comes next.',
+    ],
+    action: '<b>Start both again</b> and watch the two lines. When do they part?',
+    lead: 'Is every way of spinning chaotic? A map can tell.',
+    scene: 'twin',
+    graph: false,
+    notes: [
+      'Hyperion’s orbit itself is regular here; only its rotation is chaotic. Saturn’s gravity gradient exerts a torque on the three unequal axes, and with an eccentricity of 0.1 the torque varies along the orbit. The gap between nearby starts grows e-fold in roughly one to three orbits. Wisdom, Peale and Mignard gave about two in 1984.',
+      'Both copies start with the spin axis tipped by 45°. When exactly they part depends on the start.',
+    ],
+  });
+
+export const tumbleMapStep = () =>
+  new HyperionChapter({
+    id: 'tumble-map',
+    title: 'Order and chaos, side by side',
+    body: [
+      'Once per trip, at Hyperion’s closest point to Saturn, this map adds one dot. Left to right is where its long end points. Up and down is how fast it spins, which is what Saturn’s pull changes.',
+      'A steady spin puts its dots on a smooth curve. In the grey cloud, the <b>chaotic sea</b>, one single motion scatters its dots everywhere.',
+      'For this map, Hyperion can spin but not tip over.',
+    ],
+    action: '<b>Tap a smooth blue curve</b> near the top, then a spot in the grey cloud. Watch where the orange dots land.',
+    lead: 'So what does all of this add up to?',
+    scene: 'held',
+    graph: true,
+    notes: [
+      'This is a surface of section for a spin axis held at right angles to the orbit. The real Hyperion is free to tip over, and even facing Saturn steadily turns out to be unstable to that. Six numbers then describe its spin, not two, so its dots need not stay on these curves. The switch below lets it go.',
+    ],
+  });

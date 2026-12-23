@@ -52,6 +52,8 @@ export interface MapSpec {
   /** how far one arrow key press moves the point */
   step: [number, number];
   pad?: Partial<{ l: number; r: number; t: number; b: number }>;
+  /** only shows; there is nothing to drag */
+  still?: boolean;
   /** extra room beside the plot that moving marks may use, px */
   bleed?: number;
 }
@@ -94,12 +96,18 @@ export abstract class MapCanvas {
   constructor(
     protected readonly spec: MapSpec,
     protected readonly on: MapEvents,
-    footer: HTMLElement,
   ) {
     this.pad = { l: 44, r: 12, t: 10, b: 34, ...spec.pad };
-    this.front = h('canvas', { class: 'map-canvas map-front', tabindex: 0, role: 'application', 'aria-label': spec.aria });
+    this.front = h('canvas', { class: 'map-canvas map-front', tabindex: spec.still ? undefined : 0, role: spec.still ? 'img' : 'application', 'aria-label': spec.aria });
     this.box = h('div', { class: 'map-box' }, this.back, this.front);
-    this.root = h('section', { class: 'map-panel', 'aria-label': spec.region }, h('header', { class: 'map-head', title: spec.tag }, h('span', { class: 'map-title' }, spec.title)), this.box, this.caption, footer);
+    this.root = h('section', { class: 'map-panel', 'aria-label': spec.region }, h('header', { class: 'map-head', title: spec.tag }, h('span', { class: 'map-title' }, spec.title)), this.box, this.caption);
+    if (!spec.still) this.listen();
+    new ResizeObserver(() => this.resize()).observe(this.box);
+    // canvas text needs the web fonts to be in
+    void Promise.all(['500 11px "IBM Plex Sans"', '11px "IBM Plex Sans"'].map((f) => document.fonts.load(f))).then(() => this.repaint());
+  }
+
+  private listen(): void {
     const c = this.front;
     c.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -129,12 +137,9 @@ export abstract class MapCanvas {
       if (!k) return;
       e.preventDefault();
       e.stopPropagation();
-      this.move(this.point.x + k[0]! * spec.step[0], this.point.y + k[1]! * spec.step[1]);
+      this.move(this.point.x + k[0]! * this.spec.step[0], this.point.y + k[1]! * this.spec.step[1]);
       this.on.drop();
     });
-    new ResizeObserver(() => this.resize()).observe(this.box);
-    // canvas text needs the web fonts to be in
-    void Promise.all(['500 11px "IBM Plex Sans"', '11px "IBM Plex Sans"'].map((f) => document.fonts.load(f))).then(() => this.repaint());
   }
 
   private fromEvent(e: PointerEvent): void {

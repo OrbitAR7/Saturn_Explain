@@ -27,10 +27,10 @@ export class SpinMap extends MapCanvas {
   /** true once the background is complete */
   done = false;
 
-  constructor(on: MapEvents, footer: HTMLElement) {
+  constructor(on: MapEvents) {
     super(
       {
-        title: 'One dot per orbit',
+        title: 'One dot per trip',
         tag: 'Every dot is computed in your browser: the spin at one closest pass to Saturn.',
         region: 'Map of Hyperion’s spin',
         aria: 'Map of Hyperion’s spin at each closest pass: direction of the long axis across, spin rate up. Click or drag, or use the arrow keys, to start it another way.',
@@ -40,7 +40,6 @@ export class SpinMap extends MapCanvas {
         bleed: 6,
       },
       on,
-      footer,
     );
   }
 
@@ -97,8 +96,8 @@ export class SpinMap extends MapCanvas {
     this.axes(g, {
       x: ticks([-90, -45, 0, 45, 90]),
       y: ticks([0, 1, 2, 3]),
-      xName: 'long axis from the Saturn direction (degrees)',
-      yName: 'spin rate (turns per orbit)',
+      xName: 'long end, away from facing Saturn (degrees)',
+      yName: 'spin (turns per trip)',
     });
   }
 
@@ -129,8 +128,8 @@ export class SpinMap extends MapCanvas {
     all(history, INK.dot);
     this.dot(g);
     const at = (...q: [number, number][]): Place[] => q.map(([th, rate]) => this.px(th, rate));
-    this.tag(g, 'once per orbit', at([0, 0.2], [0, 1.08], [40, 0.6], [-40, 0.6]));
-    this.tag(g, 'twice per orbit', at([0, 1.98], [42, 2.0], [-42, 2.0]));
+    this.tag(g, 'once per trip', at([0, 0.2], [0, 1.08], [40, 0.6], [-40, 0.6]));
+    this.tag(g, 'twice per trip', at([0, 1.98], [42, 2.0], [-42, 2.0]));
     this.tag(g, 'chaotic sea', at([-58, 1.45], [58, 1.45], [-30, 1.4], [30, 1.4], [0, 1.5]));
     g.restore();
   }

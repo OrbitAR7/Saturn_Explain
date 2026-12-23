@@ -22,14 +22,17 @@ export class ShapeMap extends MapCanvas {
   private rim = 1;
   private rimText = '';
   private bar: ColorBar | null = null;
+  /** what to call the islands, if there are any */
+  private island = '';
+  private islands = false;
 
-  constructor(spec: Omit<MapSpec, 'x' | 'y' | 'square' | 'step' | 'pad' | 'bleed'> & { bar?: boolean }, on: MapEvents, footer: HTMLElement) {
-    super({ ...spec, x: [-1, 1], y: [-1, 1], square: true, step: [0.03, 0.03], pad: { l: 24, r: spec.bar ? 74 : 24, t: 20, b: 52 }, bleed: 8 }, on, footer);
+  constructor(spec: Omit<MapSpec, 'x' | 'y' | 'square' | 'step' | 'pad' | 'bleed'> & { bar?: boolean }, on: MapEvents) {
+    super({ ...spec, x: [-1, 1], y: [-1, 1], square: true, step: [0.03, 0.03], pad: { l: 24, r: spec.bar ? 74 : 24, t: 20, b: 52 }, bleed: 8 }, on);
   }
 
   /** Coordinates on this map are in units of the rim. */
-  setup(o: { K: number; J: number; rim: number; rimText: string; paintOver?: (x: number, y: number) => RGB | null; bar?: ColorBar }): void {
-    Object.assign(this, { paintOver: null, bar: null, ...o });
+  setup(o: { K: number; J: number; rim: number; rimText: string; paintOver?: (x: number, y: number) => RGB | null; bar?: ColorBar; island?: string }): void {
+    Object.assign(this, { paintOver: null, bar: null, island: '', ...o });
     this.repaint();
   }
 
@@ -51,7 +54,7 @@ export class ShapeMap extends MapCanvas {
       lo = Math.min(lo, F(0, e, K, J));
       hi = Math.max(hi, F(e, 0, K, J));
     }
-    const islands = f0 - lo > 0.002 * (hi - lo);
+    const islands = (this.islands = f0 - lo > 0.002 * (hi - lo));
     this.raster(
       g,
       (x, y) => {
@@ -147,6 +150,11 @@ export class ShapeMap extends MapCanvas {
         return q && [q[0] * k, q[1] * k];
       }, 2.6);
     this.dot(g);
+    if (this.island && this.islands)
+      for (const up of [1, -1]) {
+        const at = (x: number, y: number) => this.px(x, up * y);
+        this.tags(g, `island ${up}`, [this.island], [[at(0, 0.62)], [at(0, 0.5)], [at(0, 0.72)], [at(0.2, 0.6)], [at(-0.2, 0.6)]]);
+      }
     this.numbers(g);
     g.restore();
   }

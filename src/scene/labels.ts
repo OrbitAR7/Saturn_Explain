@@ -45,8 +45,8 @@ export class Labels {
     this.root.replaceChildren();
   }
 
-  /** `insetRight` is the width on the right that a panel covers, px. */
-  update(camera: THREE.PerspectiveCamera, w: number, h: number, insetRight = 0): void {
+  /** `insetRight` and `insetBottom` are what panels cover on the right and at the bottom, px. */
+  update(camera: THREE.PerspectiveCamera, w: number, h: number, insetRight = 0, insetBottom = 0): void {
     const placed: Box[] = [];
     for (const it of this.items) {
       const p = it.get();
@@ -65,7 +65,7 @@ export class Labels {
       const right = w - insetRight - 6;
       // keep clear of the camera buttons above and the note below
       const top = 42;
-      const bottom = h - tall - (w < 600 || x < 320 ? 58 : 6);
+      const bottom = h - tall - (insetBottom ? insetBottom + 2 : w < 600 || x < 320 ? 58 : 6);
       let lx = x + clear + 8;
       let ly = y - tall / 2;
       if (it.around) {

@@ -11,10 +11,10 @@ const PHI_EDGE = (4 * Math.PI) / 180;
 export class PhaseMap extends MapCanvas {
   level: Curve | null = null;
 
-  constructor(on: MapEvents, footer: HTMLElement) {
+  constructor(on: MapEvents) {
     super(
       {
-        title: 'Every orbit pair, on one map',
+        title: 'Both moons as one dot',
         tag: 'The curves are the averaged Hamiltonian. The point and its trail come from the full equations, running in your browser.',
         region: 'Hamiltonian map',
         aria: 'Map of the two moons’ orbits: how far Janus is ahead across, how much wider its orbit is up. Drag the point, or use the arrow keys, to try another pair of orbits.',
@@ -24,7 +24,6 @@ export class PhaseMap extends MapCanvas {
         bleed: 8,
       },
       on,
-      footer,
     );
   }
 
@@ -54,7 +53,7 @@ export class PhaseMap extends MapCanvas {
       x: [0, 60, 120, 180, 240, 300, 360].map((v) => [(v / 360) * TAU, `${v}`]),
       y: ticks([-60, -30, 0, 30, 60], true),
       xName: 'Janus ahead of Epimetheus (degrees)',
-      yName: 'orbit size, Janus − Epimetheus (km)',
+      yName: 'Janus’s orbit is bigger by (km)',
     });
   }
 
@@ -73,7 +72,7 @@ export class PhaseMap extends MapCanvas {
     this.dot(g);
     const at = (deg: number, da: number) => this.px((deg / 360) * TAU, da);
     for (const deg of [60, 300]) this.tags(g, `tadpole ${deg}`, ['tadpole'], [-26, 26, -44, 44].map((da) => [at(deg, da)]));
-    this.tag(g, 'horseshoe: the moons swap', [at(180, 35), at(180, -35), at(180, 62), at(180, -62), at(180, 20)]);
+    this.tag(g, 'horseshoe', [at(180, 35), at(180, -35), at(180, 62), at(180, -62), at(180, 20)]);
     g.restore();
   }
 }

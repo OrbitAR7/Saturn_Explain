@@ -75,6 +75,24 @@ export function planarAdvance(o: Planar, th: number, dt: number): number {
   return w + radiusAnomaly(M, e).f;
 }
 
+/** Time for one round of an orbit of size a, s. */
+export const roundTrip = (gm: number, a: number) => 2 * Math.PI * Math.sqrt(a ** 3 / gm);
+
+/** Distance and radial speed of an orbit of size a and eccentricity e at angle f past its closest point. */
+export function radial(gm: number, a: number, e: number, f: number): { r: number; vr: number } {
+  const p = a * (1 - e * e);
+  return { r: p / (1 + e * Math.cos(f)), vr: Math.sqrt(gm / p) * e * Math.sin(f) };
+}
+
+/** Of the orbits of size a, the one that is at distance r with radial speed vr: its e, and where on it. */
+export function shapeFrom(gm: number, a: number, r: number, vr: number): { e: number; f: number } {
+  // speed from the size, sideways speed from what is left, and angular momentum from that
+  const side = Math.max(0, gm * (2 / r - 1 / a) - vr * vr);
+  const p = (r * r * side) / gm;
+  const e = Math.sqrt(Math.max(0, 1 - p / a));
+  return { e, f: Math.atan2(vr * Math.sqrt(p / gm), p / r - 1) };
+}
+
 export interface Orbit {
   a: number;
   e: number;

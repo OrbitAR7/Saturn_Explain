@@ -30,6 +30,8 @@ export class Scene {
   height = 1;
   /** pixels on the right that a panel covers; the picture is centred in what is left */
   private insetRight = 0;
+  /** pixels at the bottom that a note covers */
+  private insetBottom = 0;
   private flight: Flight | null = null;
   /** called after a real change of shape, so a chapter can refit its view */
   onResize: (() => void) | null = null;
@@ -82,6 +84,16 @@ export class Scene {
     this.onResize?.();
   }
 
+  setInsetBottom(bottom: number): void {
+    this.insetBottom = bottom;
+    this.resize();
+  }
+
+  /** The share of the stage's height that no note covers. */
+  get freeHeight(): number {
+    return Math.max(0.5, 1 - this.insetBottom / this.height);
+  }
+
   /** Width over height of the part of the stage that no panel covers. */
   get freeAspect(): number {
     return Math.max(0.3, (this.width - this.insetRight) / this.height);
@@ -93,7 +105,7 @@ export class Scene {
     const h = (this.height = this.container.clientHeight || 1);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    if (this.insetRight > 0) this.camera.setViewOffset(w, h, this.insetRight / 2, 0, w, h);
+    if (this.insetRight > 0 || this.insetBottom > 0) this.camera.setViewOffset(w, h, this.insetRight / 2, this.insetBottom / 2, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
@@ -133,7 +145,7 @@ export class Scene {
     this.controls.update();
     this.saturn.look(this.camera);
     this.renderer.render(this.scene, this.camera);
-    this.labels.update(this.camera, this.width, this.height, this.insetRight);
+    this.labels.update(this.camera, this.width, this.height, this.insetRight, this.insetBottom);
   }
 }
 

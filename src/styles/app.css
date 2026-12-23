@@ -386,17 +386,7 @@ input[type='checkbox'] {
   font-weight: 500;
 }
 
-.beats:not(:empty) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 2px 0 12px;
-}
 
-.beats .btn {
-  height: 28px;
-  font-size: 12px;
-}
 
 .chapter-controls:not(:empty) {
   margin: 4px 0 6px;
@@ -405,7 +395,7 @@ input[type='checkbox'] {
 }
 
 .readout-head {
-  margin: 18px 0 2px;
+  margin: 12px 0 0;
   font-size: 12px;
   color: var(--text-3);
 }
@@ -419,7 +409,7 @@ input[type='checkbox'] {
 .readout dt,
 .readout dd {
   margin: 0;
-  padding: 7px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -552,34 +542,176 @@ input[type='checkbox'] {
   grid-row: 2;
 }
 
-/* ---------- Chapter strip ---------- */
+/* ---------- Steps ---------- */
 
-.strip {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  margin-bottom: 18px;
+.map-front[role='img'] {
+  touch-action: auto;
 }
 
-.strip button {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 7px 0 4px;
-  border: 0;
+.step-head {
+  display: none;
+}
+
+.action {
+  margin: 4px 0 14px;
+  padding: 10px 12px;
   border-radius: var(--radius);
-  background: none;
-  color: var(--text-3);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.action b {
+  font-weight: 500;
+}
+
+.lead {
+  margin: 14px 0 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.deeper,
+.toc {
+  margin: 13px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border-strong);
+}
+
+.toc {
+  margin-bottom: 10px;
+}
+
+.deeper > summary,
+.toc > summary {
+  color: var(--text-2);
   cursor: pointer;
 }
 
-.strip button span {
-  font: 10px var(--font);
+.deeper > summary:hover,
+.toc > summary:hover {
+  color: var(--text);
 }
 
-.strip button[aria-current] {
+.deeper-body {
+  margin: 10px 0 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.deeper-body > p {
+  margin: 0 0 10px;
+}
+
+.deeper-body b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.deeper-body .formula {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.plain {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plain th {
+  padding: 4px 8px 4px 0;
+  color: var(--text-3);
+  font-weight: 400;
+  text-align: left;
+}
+
+.plain td {
+  padding: 5px 8px 5px 0;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.btn.do {
+  width: 100%;
+  margin: 10px 0 2px;
   background: var(--surface-3);
   color: var(--text);
+}
+
+.toc-part {
+  margin: 12px 0 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toc button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.toc button span {
+  flex: none;
+  width: 18px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.toc button:hover {
+  color: var(--text);
+}
+
+.toc button[aria-current] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.step-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.step-nav .btn {
+  min-width: 104px;
+  height: 34px;
+}
+
+.nav-count {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-next {
+  background: var(--text);
+  color: #202224;
+  font-weight: 500;
+}
+
+.btn-next:hover:not(:disabled) {
+  background: #ffffff;
 }
 
 .chapter-title {
@@ -699,12 +831,13 @@ input[type='checkbox'] {
 
 .map-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .map-buttons .btn {
-  flex: 1;
-  padding: 0 6px;
+  flex: 1 1 auto;
+  padding: 0 8px;
 }
 
 /* ---------- Stage notes ---------- */
@@ -831,6 +964,37 @@ input[type='checkbox'] {
     padding: 0 7px;
     font-size: 11.5px;
   }
+  .step-head {
+    display: block;
+    order: 1;
+    padding: 10px 14px 10px;
+    background: var(--surface);
+  }
+  .step-head .chapter-title {
+    margin: 0;
+    font-size: 19px;
+  }
+  .step-title {
+    display: none;
+  }
+  /* the panel's own scroll box is gone, so Previous and Next stay on the screen instead */
+  .step-nav {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 9px 14px calc(9px + env(safe-area-inset-bottom));
+  }
+  .left-panel {
+    padding-bottom: 60px;
+  }
+  /* the picture stays in view while the text, the graph and the slider scroll under it */
+  .stage {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
   .stage {
     order: 1;
     height: 40vh;
@@ -838,10 +1002,9 @@ input[type='checkbox'] {
     min-height: 290px;
   }
   .map-slot {
-    order: 2;
     width: auto;
-    margin: 0;
-    align-self: stretch;
+    margin: 0 -20px 12px;
+    justify-self: stretch;
   }
   .map-panel {
     border-radius: 0;
@@ -856,6 +1019,10 @@ input[type='checkbox'] {
   }
   .briefing-scroll {
     overflow: visible;
+  }
+  /* opened from a link, the section should start below the picture */
+  .deeper {
+    scroll-margin-top: max(40svh, 290px);
   }
   .scale-badge {
     left: 8px;

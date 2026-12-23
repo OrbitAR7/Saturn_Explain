@@ -1,89 +1,148 @@
 import type { App } from '../app/App';
-import { isChapter, type Chapter } from '../app/types';
+import type { Chapter } from '../app/types';
 import { h, icon, ICONS, setText } from './dom';
 import type { Binding } from './widgets';
 
-/** The left panel: chapters, a short text, scenes, live values and sources. */
+export interface Part {
+  name: string;
+  steps: Chapter[];
+}
+
+/** The left panel: one step at a time, with Previous and Next always at the bottom. */
 export class BriefingPanel {
   readonly root: HTMLElement;
-  private readonly counter = h('div', { class: 'chapter-counter' });
-  private readonly title = h('h2', { class: 'chapter-title', tabindex: -1 });
+  /** on a phone the title stands above the picture */
+  readonly head: HTMLElement;
+  private readonly counters = [h('div', { class: 'chapter-counter' }), h('div', { class: 'chapter-counter' })];
+  private readonly titles = [h('h2', { class: 'chapter-title', tabindex: -1 }), h('h2', { class: 'chapter-title' })];
   private readonly body = h('div', { class: 'chapter-body' });
-  private readonly beats = h('div', { class: 'beats', role: 'group', 'aria-label': 'Scenes in this chapter' });
+  private readonly action = h('p', { class: 'action' });
   private readonly controls = h('div', { class: 'chapter-controls' });
   private readonly readoutHead = h('div', { class: 'readout-head' }, 'Right now');
   private readonly readout = h('dl', { class: 'readout' });
-  private readonly extras = h('div');
+  private readonly lead = h('p', { class: 'lead' });
   private readonly source = h('div', { class: 'source' });
-  private readonly strip: HTMLElement;
+  private readonly deeperBody = h('div', { class: 'deeper-body' });
+  private readonly deeper = h('details', { class: 'deeper' }, h('summary', {}, 'Go deeper'), this.deeperBody);
+  private readonly prev = h('button', { type: 'button', class: 'btn', onclick: () => this.go(this.app.chapterIndex - 1) }, icon(ICONS.chevronLeft), 'Previous');
+  private readonly next = h('button', { type: 'button', class: 'btn btn-next', onclick: () => this.go(this.app.chapterIndex + 1) }, 'Next', icon(ICONS.chevronRight));
+  private readonly count = h('span', { class: 'nav-count' });
+  private readonly list: HTMLButtonElement[] = [];
+  private readonly toc: HTMLDetailsElement;
   private readonly scroll: HTMLElement;
+  private readonly wide = window.matchMedia('(min-width: 961px)');
   private bindings: Binding[] = [];
   private rowEls: { dt: HTMLElement; dd: HTMLElement; key: string }[] = [];
 
   constructor(
     private readonly app: App,
+    parts: readonly Part[],
     private readonly mapSlot: HTMLElement,
     private readonly announce: (text: string) => void,
+    /** called when the step or its open section changes */
+    private readonly moved: (id: string, deeper: boolean, push: boolean) => void,
   ) {
-    this.strip = h(
-      'nav',
-      { class: 'strip', 'aria-label': 'Chapters' },
-      ...app.chapters.map((c, i) => {
-        const ok = isChapter(c);
-        return h(
-          'button',
-          { type: 'button', disabled: !ok, title: `${i + 1}. ${c.title}${ok ? '' : ' (coming)'}`, 'aria-label': `Chapter ${i + 1}: ${c.title}${ok ? '' : ', coming'}`, onclick: () => this.go(i) },
-          icon(c.glyph, 22),
-          h('span', {}, String(i + 1)),
-        );
-      }),
+    let k = 0;
+    this.toc = h(
+      'details',
+      { class: 'toc' },
+      h('summary', {}, 'All steps'),
+      ...parts.flatMap((p) => [
+        h('div', { class: 'toc-part' }, p.name),
+        h(
+          'ol',
+          { start: k + 1 },
+          ...p.steps.map((c) => {
+            const i = k++;
+            const b = h('button', { type: 'button', onclick: () => this.go(i) }, h('span', {}, String(i + 1)), c.title);
+            this.list.push(b);
+            return h('li', {}, b);
+          }),
+        ),
+      ]),
     );
-    this.scroll = h('div', { class: 'briefing-scroll' }, this.strip, this.counter, this.title, this.body, this.beats, this.controls, this.readoutHead, this.readout, this.extras, this.source);
-    this.root = h('section', { class: 'briefing', role: 'tabpanel', id: 'panel-briefing', 'aria-labelledby': 'tab-briefing' }, this.scroll);
+    this.head = h('div', { class: 'step-head' }, this.counters[1], this.titles[1]);
+    this.scroll = h(
+      'div',
+      { class: 'briefing-scroll' },
+      h('div', { class: 'step-title' }, this.counters[0], this.titles[0]),
+      this.body,
+      this.action,
+      this.controls,
+      this.readoutHead,
+      this.readout,
+      this.lead,
+      this.deeper,
+      this.toc,
+    );
+    this.root = h(
+      'section',
+      { class: 'briefing', role: 'tabpanel', id: 'panel-briefing', 'aria-labelledby': 'tab-briefing' },
+      this.scroll,
+      h('nav', { class: 'step-nav', 'aria-label': 'Steps' }, this.prev, this.count, this.next),
+    );
+    this.deeper.addEventListener('toggle', () => this.moved(this.app.chapter!.id, this.deeper.open, false));
+    this.wide.addEventListener('change', () => this.place());
     app.subscribe(() => this.refresh());
   }
 
-  /** Moves to the nearest built chapter in the direction of i. */
-  go(i: number): void {
-    const c = this.app.chapters[i];
-    if (!c || !isChapter(c)) return;
-    this.app.goTo(i);
-    this.show();
-    this.announce(`Chapter ${i + 1} of ${this.app.chapters.length}: ${c.title}`);
-    this.scroll.scrollTop = 0;
+  get isDeep(): boolean {
+    return this.deeper.open;
   }
 
-  show(): void {
-    const c = this.app.chapter as Chapter;
+  /** Moves to step i. */
+  go(i: number, deeper = false, push = true): void {
+    const c = this.app.chapters[i];
+    if (!c) return;
+    this.app.goTo(i);
+    this.show(deeper);
+    this.moved(c.id, deeper, push);
+    this.announce(`Step ${i + 1} of ${this.app.chapters.length}: ${c.title}`);
+    this.scroll.scrollTop = 0;
+    // on a phone the whole page scrolls
+    window.scrollTo(0, 0);
+    if (deeper) this.deeper.scrollIntoView({ block: 'start' });
+  }
+
+  show(deeper = false): void {
+    const c = this.app.chapter!;
     const i = this.app.chapterIndex;
-    setText(this.counter, `Chapter ${i + 1} of ${this.app.chapters.length}`);
-    setText(this.title, c.title);
+    const total = this.app.chapters.length;
+    for (const e of this.counters) setText(e, `Step ${i + 1} of ${total}`);
+    for (const e of this.titles) setText(e, c.title);
+    setText(this.count, `${i + 1} of ${total}`);
+    this.prev.disabled = i === 0;
+    this.next.disabled = i === total - 1;
     this.body.replaceChildren(
       ...c.body.map((html) => {
-        const p = h('p');
+        const p = h(html.startsWith('<table') ? 'div' : 'p');
         p.innerHTML = html;
         return p;
       }),
     );
+    this.action.innerHTML = c.action;
+    setText(this.lead, c.lead);
+    this.lead.hidden = !c.lead;
     this.bindings = [];
-    this.beats.replaceChildren(
-      ...c.beats.map((b) => {
-        const btn = h('button', { type: 'button', class: 'btn', onclick: () => (c.beat(b.id), this.app.notify()) }, b.label);
-        this.bindings.push(() => btn.setAttribute('aria-pressed', String(c.activeBeat() === b.id)));
-        return btn;
-      }),
-    );
     this.controls.replaceChildren(...c.controls(this.app, this.bindings));
-    const ex = c.extras?.(this.app, this.bindings);
-    this.extras.replaceChildren(...(ex ? [ex] : []));
-    this.mapSlot.replaceChildren(c.map.root);
+    this.mapSlot.hidden = !c.graph;
+    this.mapSlot.replaceChildren(...(c.graph ? [c.graph.root] : []));
+    this.place();
     this.source.replaceChildren(
-      h('p', {}, h('b', {}, 'Sources. '), ...c.sources.flatMap((s, k) => [k ? ' · ' : '', h('a', { href: s.href, target: '_blank', rel: 'noopener' }, s.text)])),
       h('p', {}, h('b', {}, 'Limits. '), c.limits),
+      h('p', {}, h('b', {}, 'Sources. '), ...c.sources.flatMap((s, k) => [k ? ' · ' : '', h('a', { href: s.href, target: '_blank', rel: 'noopener' }, s.text)])),
     );
-    [...this.strip.children].forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    this.deeper.open = deeper;
+    this.deeperBody.replaceChildren(...c.deeper(this.app, this.bindings), this.source);
+    this.list.forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
     this.rowEls = [];
     this.refresh();
+  }
+
+  /** On a wide screen the graph lies over the picture; on a phone it follows the text that explains it. */
+  private place(): void {
+    if (!this.wide.matches) this.controls.after(this.mapSlot);
+    else if (this.mapSlot.parentElement !== this.root.closest('#app')) this.root.closest('#app')?.append(this.mapSlot);
   }
 
   private refresh(): void {
@@ -112,7 +171,6 @@ export class TopBar {
     const label = h('span', { class: 'clock-label' });
     const value = h('span', {});
     const play = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Play or pause (Space)', onclick: () => app.togglePlay() });
-    const rates = h('div', { class: 'segmented compact', role: 'group', 'aria-label': 'Speed, in simulated time per second' });
     this.root = h(
       'header',
       { class: 'topbar' },
@@ -123,20 +181,13 @@ export class TopBar {
         { class: 'topbar-clock' },
         h('div', { class: 'clock', role: 'timer', 'aria-label': 'Simulated time' }, label, value),
         play,
-        rates,
-        h('button', { class: 'btn compact', type: 'button', title: 'Restart this chapter (R)', 'aria-label': 'Restart this chapter', onclick: restart }, icon(ICONS.reset, 14), h('span', { class: 'wide-only' }, 'Restart')),
+        h('button', { class: 'btn compact', type: 'button', title: 'Restart this step (R)', 'aria-label': 'Restart this step', onclick: restart }, icon(ICONS.reset, 14), h('span', { class: 'wide-only' }, 'Restart')),
       ),
     );
     let playing: boolean | null = null;
-    let shown = -1;
     app.subscribe(() => {
       const c = app.chapter;
       if (!c) return;
-      if (shown !== app.chapterIndex) {
-        shown = app.chapterIndex;
-        rates.replaceChildren(...c.rates.map((r) => h('button', { type: 'button', onclick: () => app.setRate(r.days) }, r.label)));
-      }
-      [...rates.children].forEach((b, i) => b.setAttribute('aria-pressed', String(c.rates[i]!.days === app.rate)));
       setText(frame, c.frameName());
       const k = c.clock(app);
       setText(label, k.label);
@@ -183,17 +234,18 @@ export function aboutPanel(): HTMLElement {
   const div = h('div', { class: 'about-scroll' });
   div.innerHTML = `
   <h3>What this is</h3>
-  <p>One planet and six ideas from orbital mechanics. Each chapter shows a motion around Saturn next to the map that governs it. Move the point on the map and the orbit changes; let the orbit run and the point moves.</p>
+  <p>A guided tour of orbits around Saturn, for people who have never studied them. It follows one question through 18 short steps, with one extra at the end: what keeps an orbit the way it is, and what can change it? Every step has a “Go deeper” section with the proper terms, the equations, more controls and the sources.</p>
   <p>Inspired by a celestial mechanics course I took at UT Austin.</p>
   <h3>What is computed</h3>
-  <p>The orbits, the maps and the values under “Right now” are computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each chapter leaves out is written under its sources.</p>
+  <p>The orbits, the maps and the values under “Right now” are computed in your browser as you watch, the two slowest jobs in a background thread. The tests compare the results with SciPy, with quantities that must stay constant and with published values. What each step leaves out is written at the end of its “Go deeper”.</p>
   <h3>The pictures</h3>
-  <p>Enceladus wears a <a href="https://science.nasa.gov/photojournal/color-maps-of-enceladus-2014/" target="_blank" rel="noopener">map made from Cassini images</a>, shown in grey (NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute). Its small shadows come from the photos. Saturn, its rings and the other moons are drawn by code. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and the other moons' craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only chapter 5, at its slowest speed, moves the Sun. The stars are random.</p>
+  <p>Enceladus wears a <a href="https://science.nasa.gov/photojournal/color-maps-of-enceladus-2014/" target="_blank" rel="noopener">map made from Cassini images</a>, shown in grey (NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute). Its small shadows come from the photos. Saturn, its rings and the other moons are drawn by code. The ring edges and gaps, Saturn's flattening and the moons' overall shapes are the measured ones. The cloud bands, fine ringlets and the other moons' craters are invented. The sunlight comes from one fixed direction, 19.4° above the rings, and does not follow the date. Only the step “The Sun trades tilt for shape” and its map can move the Sun, at their slowest speed. The stars are random.</p>
   <h3>Keys</h3>
   <ul>
     <li><kbd>Space</kbd> play or pause</li>
+    <li><kbd>←</kbd> <kbd>→</kbd> previous or next step</li>
     <li><kbd>[</kbd> <kbd>]</kbd> slower or faster</li>
-    <li><kbd>R</kbd> restart the chapter</li>
+    <li><kbd>R</kbd> restart the step</li>
     <li>On the map: drag the point, or use the arrow keys.</li>
     <li>In the 3D view: drag to turn, scroll or pinch to zoom.</li>
   </ul>

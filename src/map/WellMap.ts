@@ -18,23 +18,29 @@ export class WellMap extends MapCanvas {
   private h = 1.8;
   private j = 0;
   private E0 = -1;
+  /** whether the energy well is drawn under the map */
+  well = false;
 
-  constructor(on: MapEvents, footer: HTMLElement) {
+  constructor(on: MapEvents) {
     super(
       {
-        title: 'Distance against radial speed',
+        title: 'The orbit as a loop',
         tag: 'Computed in your browser from the same equations as the orbit.',
         region: 'Map of distance and radial speed',
         aria: 'Map of the probe’s distance from Saturn and its radial speed, which is how fast that distance changes. Drag the point, or use the arrow keys, to try another orbit.',
         x: [0.8, R_MAX],
         y: [-V_MAX, V_MAX],
         step: [0.1, 0.4],
-        pad: { b: 34 + WELL + GAP },
-        bleed: 0,
+        pad: { l: 40 },
       },
       on,
-      footer,
     );
+  }
+
+  showWell(on: boolean): void {
+    this.well = on;
+    this.pad.b = 34 + (on ? WELL + GAP : 0);
+    this.repaint();
   }
 
   /** The angular momentum and flattening this map is for; bottom of the well at r0. */
@@ -69,8 +75,9 @@ export class WellMap extends MapCanvas {
       },
     );
     const [l, t, W, H] = this.plot;
-    const xs = ticks([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    this.axes(g, { x: xs, y: ticks([-10, -5, 0, 5, 10], true), xName: 'distance from Saturn (Saturn radii)', yName: 'radial speed (km/s)', bottom: t + H + GAP + WELL });
+    const xs = [100, 200, 300, 400, 500].map((v): [number, string] => [(v * 1000) / R, `${v}`]);
+    this.axes(g, { x: xs, y: ticks([-10, -5, 0, 5, 10], true), xName: 'distance from Saturn (thousand km)', yName: 'moving out or in (km/s)', bottom: this.well ? t + H + GAP + WELL : undefined });
+    if (!this.well) return;
 
     // the energy plot
     const y0 = t + H + GAP;
@@ -143,10 +150,13 @@ export class WellMap extends MapCanvas {
       });
     this.dot(g);
     const [, t0, , H0] = this.plot;
-    this.tag(g, 'escapes', [[...this.px(8.55, 9.7)], [...this.px(8.55, -9.7)]]);
+    const [l0, , W0] = this.plot;
+    this.tag(g, 'leaves for good', [[l0 + W0 - 8, t0 + 14, 'right'], [l0 + W0 - 8, t0 + H0 - 14, 'right']]);
     const mid = this.px((1 + RINGS) / 2, 0)[0];
     this.tag(g, 'rings', [[mid, t0 + H0 - 14], [mid, t0 + 14], [mid, t0 + H0 / 2]], css(INK.block));
+    for (const [text, v] of [['moving away', 3], ['coming closer', -3]] as const) this.tag(g, text, [[l0 + W0 - 8, this.px(0, v)[1], 'right'], [l0 + W0 - 8, this.px(0, v * 0.5)[1], 'right'], [l0 + W0 - 8, this.px(0, v * 1.6)[1], 'right']]);
     g.restore();
+    if (!this.well) return;
     // the ball in the well, at the height of its energy
     const E = p.v ** 2 / 2 + potential(p.r, this.h, this.j);
     const [x, py] = this.px(p.r, p.v * SPEED);

@@ -11,6 +11,16 @@
  * NSSDC      NASA NSSDCA Saturnian satellite fact sheet.
  */
 
+/** Mean distance (km), time for one round (days) and mean radius (km): JPL-SATS (SAT441). */
+export const ROUND_MOONS = {
+  Mimas: { a: 186000, period: 0.942422, radius: 198.2 },
+  Enceladus: { a: 238400, period: 1.370218, radius: 252.1 },
+  Tethys: { a: 295000, period: 1.887802, radius: 531.1 },
+  Dione: { a: 377700, period: 2.736916, radius: 561.4 },
+  Rhea: { a: 527200, period: 4.517503, radius: 763.5 },
+  Titan: { a: 1221900, period: 15.945448, radius: 2574.8 },
+} as const;
+
 /** GM, radius and orbit: JPL-SATS. J2 and C22: IESS, taken with the mean radius as reference. */
 export const ENCELADUS = {
   gm: 7.21037,

@@ -11,9 +11,9 @@ import { marker } from '../scene/markers';
 import { Ribbon } from '../scene/ribbon';
 import { setText } from '../ui/dom';
 import { num } from '../ui/format';
-import { checkbox, slider, type Binding } from '../ui/widgets';
-import { ChapterBase, checkCard, DEG } from './base';
-import { GLYPHS } from './glyphs';
+import { checkbox, segmented, slider, type Binding } from '../ui/widgets';
+import { checkCard, DEG } from './base';
+import { Told, type Words } from './told';
 
 const COLOR = '#9dbdb4';
 const TILT = '#cfa878';
@@ -38,21 +38,17 @@ const SPIN = (() => {
   return new THREE.Vector3(on(f.p), on(f.n), -on(f.q));
 })();
 
-type Beat = 'trade' | 'kiviuq' | 'ijiraq' | 'below';
+type Beat = 'trade' | 'kiviuq' | 'ijiraq' | 'round' | 'below';
 
-class Kozai extends ChapterBase {
-  id = 'kozai';
-  title = 'Tilt for shape';
-  glyph = GLYPHS.kozai;
-  body = [
-    'Saturn’s far moons feel the Sun. On one lap its pull hardly counts. Over centuries it adds up to a strange trade: a strongly tilted orbit gives up <b>tilt</b> and becomes <b>oval</b>, then gives that back.',
-    'The size of the orbit never changes. The map shows its shape: round in the middle, more oval outwards, with the direction towards its closest point. Below a tilt of about 39° every path circles the middle. Above it, two <b>islands</b> open.',
-    'Two of Saturn’s moons, Kiviuq and Ijiraq, live on such islands. <b>Drag the point</b> to give the moon another shape.',
-  ];
-  beats: { id: Beat; label: string }[] = [
+/** the starting tilt a moon would have on a round orbit, for the watching step */
+const START = 62;
+
+class Kozai extends Told {
+  scenes: { id: Beat; label: string }[] = [
     { id: 'trade', label: 'Watch the trade' },
     { id: 'kiviuq', label: 'Kiviuq' },
     { id: 'ijiraq', label: 'Ijiraq' },
+    { id: 'round', label: 'An ordinary far moon' },
     { id: 'below', label: 'Below 39°' },
   ];
   rates = [
@@ -68,8 +64,10 @@ class Kozai extends ChapterBase {
   ];
   limits = 'Saturn and the Sun are points here, and the Sun goes round on a circle (Saturn’s real orbit is 5% oval). Titan, Iapetus, Jupiter and Saturn’s own flattening are left out, so the real moons follow slightly different curves. When an orbit gets so oval that it reaches in to Titan, a real moon would not last. Tilt is measured from the plane of Saturn’s path around the Sun, and the direction of the closest point from where the orbit climbs through that plane.';
 
-  readonly map: ShapeMap;
+  protected readonly map: ShapeMap;
+  protected override readonly starts: HTMLElement;
   private beatNow: Beat | null = null;
+  private tilted = START;
   private orbit: Orbit = { a: KIVIUQ.a, e: 0.1, i: 1, w: 0, node: 0, M: 0 };
   private K = 0.4;
   private curve: Loop = loop(0.1, 0, 0.4);
@@ -86,8 +84,8 @@ class Kozai extends ChapterBase {
   private readonly arcMid = new THREE.Vector3();
   private readonly low = new THREE.Vector3();
 
-  constructor() {
-    super();
+  constructor(words: Words) {
+    super(words);
     this.map = new ShapeMap(
       {
         title: 'The shape of the orbit',
@@ -96,11 +94,12 @@ class Kozai extends ChapterBase {
         aria: 'Map of the orbit’s shape. Distance from the middle is its eccentricity, how oval it is. The angle is the direction of its closest point. Drag the point, or use the arrow keys, to choose a shape.',
       },
       { drag: (x, y) => this.hold(...this.map.toShape(x, y)), drop: () => this.release() },
-      this.buttons(
+    );
+    this.starts = this.buttons(
+        'Places on the map',
         ['On an island', () => this.island(), () => this.curve.locked],
         ['Going round', () => this.shape(0.55 * edge(this.K), 0), () => !this.curve.locked],
         ['Nearly round', () => this.shape(0.02, 0.02), () => false],
-      ),
     );
   }
 
@@ -126,6 +125,7 @@ class Kozai extends ChapterBase {
     add(this.sunMark);
     this.tiltLabel = app.scene.labels.add('', () => this.arcMid, 'tilt');
     app.scene.labels.add('closest point', () => this.low, 'small', { around: () => ({ middle: app.scene.saturn.position, radius: 0 }) });
+    app.scene.labels.add('level with Saturn’s path round the Sun', () => refEnd, 'small', { place: 'below' });
     app.scene.labels.add('to the Sun', () => (this.sunMark.visible ? this.sunMark.position : null), 'small', { place: 'below', radius: () => 2 });
     app.scene.labels.add('moon', () => (this.moon.visible ? this.moon.position : null), 'small', { place: 'above', radius: () => 2 });
   }
@@ -136,11 +136,11 @@ class Kozai extends ChapterBase {
   private start(o: Orbit): void {
     this.orbit = o;
     this.K = (1 - o.e * o.e) * Math.cos(o.i) ** 2;
-    this.map.setup({ K: this.K, J: 0, rim: edge(this.K), rimText: `no tilt left at ${num(edge(this.K), 2)}` });
-    this.begin();
+    this.map.setup({ K: this.K, J: 0, rim: edge(this.K), rimText: `at ${num(edge(this.K), 2)} no tilt is left`, island: 'island' });
+    this.restart();
   }
 
-  private begin(): void {
+  private restart(): void {
     const o = this.orbit;
     this.curve = loop(o.e * Math.cos(o.w), o.e * Math.sin(o.w), this.K);
     this.run = new MoonOrbitRun(o, DT);
@@ -178,7 +178,7 @@ class Kozai extends ChapterBase {
     const e = Math.max(1e-3, Math.hypot(x, y));
     const node = this.log.length ? el[3]! : this.orbit.node;
     this.orbit = { a: this.orbit.a, e, w: Math.atan2(y, x), i: Math.acos(Math.min(1, Math.sqrt(this.K / (1 - e * e)))), node, M: 0 };
-    this.begin();
+    this.restart();
   }
 
   /** Onto an island, tilting the orbit up first if this tilt has none. */
@@ -205,26 +205,28 @@ class Kozai extends ChapterBase {
     this.app!.notify();
   }
 
-  beat(id: string): void {
+  protected beat(id: string): void {
     this.beatNow = id as Beat;
-    const round = (i0: number, e: number, w: number): Orbit => ({ a: KIVIUQ.a, e, w, i: Math.acos(Math.cos(i0) / Math.sqrt(1 - e * e)), node: 0.6, M: 0 });
     if (id === 'kiviuq') this.start(onSaturnsOrbit(KIVIUQ));
     else if (id === 'ijiraq') this.start(onSaturnsOrbit(IJIRAQ));
-    else if (id === 'below') this.start(round(30 * DEG, 0.2, 0.3));
-    else this.start(round(62 * DEG, 0.1, 0.9));
+    else if (id === 'round') {
+      this.start(onSaturnsOrbit(KIVIUQ));
+      this.to(0.55 * edge(this.K), 0);
+    } else if (id === 'below') this.start(tiltedStart(30 * DEG, 0.2, 0.3));
+    else this.start({ ...tiltedStart(START * DEG, 0.1, 0.9), i: (this.tilted = START) * DEG });
     this.app!.rate = 25 * YEAR;
     this.play();
     this.look('side');
   }
 
-  override activeBeat(): string | null {
+  protected override activeBeat(): string | null {
     return this.beatNow;
   }
 
   // ----- camera -----------------------------------------------------------------------------
 
   private cam: 'side' | 'above' | 'edge' = 'side';
-  cameraViews = [
+  protected views = [
     { label: 'Orbit', go: () => this.look('side') },
     { label: 'Above', go: () => this.look('above') },
     { label: 'Edge on', go: () => this.look('edge') },
@@ -237,7 +239,7 @@ class Kozai extends ChapterBase {
 
   protected frameView(duration = 1.8): void {
     const [az, up] = { side: [58, 17], above: [58, 74], edge: [90, 2] }[this.cam] as [number, number];
-    this.flyTo(az * DEG, up * DEG, this.fit(this.cam === 'above' ? 185 : 178), undefined, duration);
+    this.flyTo(az * DEG, up * DEG, this.fit(this.cam === 'above' ? 190 : 205), undefined, duration);
   }
 
   // ----- drawing ----------------------------------------------------------------------------
@@ -295,6 +297,7 @@ class Kozai extends ChapterBase {
     // Saturn's path plane, the line where the orbit crosses it, and the angle between them
     for (let k = 0; k < N; k++) this.put(a * Math.cos((2 * Math.PI * k) / (N - 1)), a * Math.sin((2 * Math.PI * k) / (N - 1)), 0, 0, tmp).toArray(this.buf, 3 * k);
     L.ref.set(this.buf, N);
+    this.put(a * Math.cos(REF), a * Math.sin(REF), 0, 0, refEnd);
     [-1, 1].forEach((d, k) => this.put(1.05 * d * a * Math.cos(node), 1.05 * d * a * Math.sin(node), 0, back, tmp).toArray(this.buf, 3 * k));
     L.nodes.set(this.buf, 2);
     const r = 0.52 * a;
@@ -328,7 +331,7 @@ class Kozai extends ChapterBase {
       const y = a * Math.sqrt(1 - e * e) * Math.sin(E);
       this.put(x * p[0] + y * q[0], x * p[1] + y * q[1], x * p[2] + y * q[2], back, this.moon.position);
     }
-    this.note(`Saturn is drawn ${BIGGER} times too large. The orbit is to scale.${slow ? '' : ' At this speed the Sun and the moon go round too fast to draw.'}`);
+    this.note(`Saturn is drawn ${BIGGER} times too large. The orbit is to scale.${slow ? '' : ' Its moon goes round too fast to draw at this speed.'}`);
 
     this.map.draw(
       { x: e * Math.cos(w), y: e * Math.sin(w) },
@@ -358,14 +361,49 @@ class Kozai extends ChapterBase {
 
   private caption(): string {
     const [lo, hi] = this.range();
-    if (this.beatNow === 'below') return 'Not tilted enough: the shape circles the middle and changes only a little.';
-    if (this.curve.locked) return `On an island: eccentricity ${num(lo, 2)} to ${num(hi, 2)} and back, about ${num(Math.round(this.years() / 10) * 10)} years.`;
-    return `Goes all the way round: eccentricity ${num(lo, 2)} to ${num(hi, 2)}.`;
+    if (this.beatNow === 'below') return 'Not tilted enough: the shape hardly changes.';
+    if (this.curve.locked) return `On an island: round it once in about ${num(Math.round(this.years() / 10) * 10)} years.`;
+    return `Round the middle: eccentricity ${num(lo, 2)} to ${num(hi, 2)}.`;
   }
 
   // ----- panel ------------------------------------------------------------------------------
 
   override controls(_app: App, b: Binding[]): HTMLElement[] {
+    if (this.words.graph)
+      return [
+        segmented<string>(
+          'Which moon',
+          [
+            ['kiviuq', 'Kiviuq'],
+            ['ijiraq', 'Ijiraq'],
+            ['round', 'An ordinary one'],
+          ],
+          () => this.beatNow ?? '',
+          (id) => (this.beat(id), this.app!.notify()),
+          b,
+        ),
+      ];
+    return [
+      slider(
+        'Tilt at the start',
+        0,
+        80,
+        1,
+        () => this.tilted,
+        (v) => {
+          this.tilted = v;
+          this.beatNow = null;
+          this.start({ ...tiltedStart(START * DEG, 0.1, 0.9), i: v * DEG });
+          this.play();
+          this.app!.notify();
+        },
+        (v) => `${num(v)}°`,
+        b,
+      ).root,
+    ];
+  }
+
+  protected override knobs(_app: App, b: Binding[]): HTMLElement[] {
     return [
       slider(
         'Tilt if the orbit were round',
@@ -393,28 +431,34 @@ class Kozai extends ChapterBase {
   readout(): ReadoutRow[] {
     const [e, i] = [el[0]!, el[1]!];
     return [
-      { label: 'Tilt', value: `${num(i / DEG, 1)}°`, color: TILT },
-      { label: 'Eccentricity', value: num(e, 3), color: COLOR },
-      { label: 'Kept: (1 − e²) cos² tilt', value: num((1 - e * e) * Math.cos(i) ** 2, 3) },
-      { label: 'Closest to Saturn', value: `${num((this.orbit.a * (1 - e)) / SATURN.rEq)} radii` },
-      { label: 'Direction of closest point', value: `${num((((el[2]! / DEG) % 360) + 360) % 360)}°` },
+      { label: 'Tilt', value: `${num(i / DEG)}°`, color: TILT },
+      { label: 'Eccentricity', value: num(e, 2), color: COLOR },
+      this.words.graph ? { label: 'Direction of the closest point', value: `${num((((el[2]! / DEG) % 360) + 360) % 360)}°` } : { label: 'Closest to Saturn', value: `${num((this.orbit.a * (1 - e)) / 1e6, 1)} million km` },
     ];
   }
 
-  extras(): HTMLElement {
-    return checkCard('Does it match the sky?', 'With no Sun, the direction of the closest point would not move. With it, most moons’ directions go all the way round. In this run Kiviuq’s and Ijiraq’s only swing about 90°, as published. Over 2,000 years here:', ['', 'Eccentricity, tilt'], [
-      ['Kiviuq', '0.24 to 0.53, 43° to 50°'],
-      ['Ijiraq', '0.08 to 0.52, 41° to 50°'],
-      ['Starting nearly round at 62°', `up to ${num(peak(62 * DEG), 2)} (theory)`],
-    ]);
+  protected override values(): ReadoutRow[] {
+    const [e, i] = [el[0]!, el[1]!];
+    return [
+      { label: 'Kept: (1 − e²) cos² tilt', value: num((1 - e * e) * Math.cos(i) ** 2, 3) },
+      { label: 'Average distance from Saturn', value: `${num(this.orbit.a / 1e6, 1)} million km` },
+      { label: 'Closest to Saturn', value: `${num((this.orbit.a * (1 - e)) / SATURN.rEq)} Saturn radii` },
+      { label: 'One trade takes', value: `about ${num(Math.round(this.years() / 10) * 10)} years` },
+    ];
   }
 
-  clock(app: App): { label: string; value: string } {
-    return { label: 'T+ ', value: `${num(app.day / YEAR, app.rate < YEAR ? 1 : 0)} yr` };
+  protected override checks(): HTMLElement[] {
+    return [
+      checkCard('Does it match the sky?', 'With no Sun, the direction of the closest point would not move. With it, most moons’ directions go all the way round. In this run Kiviuq’s and Ijiraq’s only swing about 90°, as published. Over 2,000 years here:', ['', 'Eccentricity, tilt'], [
+        ['Kiviuq', '0.24 to 0.53, 43° to 50°'],
+        ['Ijiraq', '0.08 to 0.52, 41° to 50°'],
+        ['Starting nearly round at 62°', `up to ${num(peak(62 * DEG), 2)} (theory)`],
+      ]),
+    ];
   }
 
-  frameName(): string {
-    return this.follow ? 'A far moon of Saturn, turning with its orbit’s plane' : 'A far moon of Saturn, fixed among the stars';
+  override clock(app: App): { label: string; value: string } {
+    return { label: 'Time ', value: `${num(app.day / YEAR, app.rate < YEAR ? 1 : 0)} years` };
   }
 
   describe(): string {
@@ -422,6 +466,11 @@ class Kozai extends ChapterBase {
   }
 }
 
+/** An orbit of Kiviuq's size that would be tilted by i0 if it were round. */
+const tiltedStart = (i0: number, e: number, w: number): Orbit => ({ a: KIVIUQ.a, e, w, i: Math.acos(Math.min(1, Math.cos(i0) / Math.sqrt(1 - e * e))), node: 0.6, M: 0 });
+/** where the name of the level circle stands */
+const REF = -20 * DEG;
+const refEnd = new THREE.Vector3();
 const el = new Float64Array(5);
 const old = new Float64Array(5);
 const tmp = new THREE.Vector3();
@@ -429,4 +478,41 @@ const tint = new THREE.Color();
 const ZERO = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-export const kozaiChapter = () => new Kozai();
+export const tradeStep = () =>
+  new Kozai({
+    id: 'trade',
+    title: 'The Sun trades tilt for shape',
+    body: [
+      'Picture a moon 11 million km from Saturn, almost thirty times farther out than our Moon is from us. Out there the Sun’s pull counts too.',
+      'Its orbit starts steep and nearly round. Over centuries the Sun pulls it flatter and, at the same time, more oval: the <b>tilt</b> goes down while the eccentricity goes up. Then it all runs backwards. One is traded for the other, and the size stays the same.',
+    ],
+    action: '<b>Start with less tilt.</b> Try 30°. Below about 39° there is hardly any trade left.',
+    lead: 'Two real moons of Saturn live with this trade. The map shows how.',
+    scene: 'trade',
+    graph: false,
+    notes: [
+      'This is the Kozai-Lidov effect. Averaged over the moon’s and the Sun’s trips, the Sun’s tide keeps the semi-major axis and the part of the angular momentum along the normal of Saturn’s orbit. A less tilted orbit must then be a more eccentric one.',
+      '=(1 − e²) cos² i = constant, &nbsp; e<sub>max</sub> = √(1 − 5/3 cos² i₀)',
+      'The tilt is measured from the plane of Saturn’s path around the Sun. The picture turns slowly with the orbit, which also swivels.',
+    ],
+  });
+
+export const tradeMapStep = () =>
+  new Kozai({
+    id: 'trade-map',
+    title: 'Two moons on their islands',
+    body: [
+      'This map works like the one for Enceladus: round in the middle, more oval farther out, and the angle shows where the closest point lies.',
+      'For an ordinary far moon the dot travels all the way round the middle, so its closest point ends up in every direction.',
+      'The dots of Kiviuq and Ijiraq circle an <b>island</b> instead. The Sun still trades their tilt for shape, but the closest point only swings back and forth.',
+    ],
+    action: '<b>Switch between the moons.</b> Whose dot goes round the middle, and whose stays on an island?',
+    lead: 'Orbits change in patterns you can map. Not everything out here does.',
+    scene: 'kiviuq',
+    graph: true,
+    notes: [
+      'The map is the plane of e cos ω and e sin ω at a fixed value of (1 − e²) cos² i. The blue curve is a level of the averaged Hamiltonian, and the dot comes from the full equations. On an island the argument of periapsis ω librates about 90° or 270°. The islands open where cos² i₀ = 3/5, at 39.2°.',
+      'The angle round the map is measured along the orbit, from where it crosses the level of Saturn’s path going north.',
+      '“An ordinary one” is a made-up moon with Kiviuq’s size and the same kept quantity, started off the islands.',
+    ],
+  });

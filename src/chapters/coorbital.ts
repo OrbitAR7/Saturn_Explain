@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { App } from '../app/App';
-import type { Chapter, Rate, ReadoutRow } from '../app/types';
+import type { Rate, ReadoutRow } from '../app/types';
 import { PhaseMap } from '../map/PhaseMap';
 import { averagedRates, curveThrough, daAt, SHARE_E, SHARE_J, type Curve } from '../physics/coorbital';
 import { A_MEAN, EPOCH_MS, RADII, YEAR } from '../physics/saturn';
@@ -14,11 +14,11 @@ import { h, setText } from '../ui/dom';
 import { num } from '../ui/format';
 import { segmented, type Binding } from '../ui/widgets';
 import type { Chunk, Start, ToWorker } from '../worker/moons.worker';
-import { GLYPHS } from './glyphs';
+import { DEG } from './base';
+import { Told, type Words } from './told';
 
 const JANUS = '#cfa27a';
 const EPIMETHEUS = '#94b3c4';
-const DEG = Math.PI / 180;
 /** drawn widths and sizes against the real ones */
 const WIDTH_X = 300;
 const MOON_X = 40;
@@ -37,20 +37,15 @@ type FrameKind = 'ride' | 'outside';
 
 const dateOf = (day: number) => new Date(EPOCH_MS + day * 864e5);
 const dmy = (day: number, month: 'short' | 'long' = 'long') => dateOf(day).toLocaleDateString('en-GB', { day: 'numeric', month, year: 'numeric', timeZone: 'UTC' });
+/** a swap to start shortly before, days */
+const SWAP_2010 = 967;
 const my = (day: number) => dateOf(day).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-class Coorbital implements Chapter {
-  id = 'janus-epimetheus';
-  title = 'Two moons that trade places';
-  glyph = GLYPHS.coorbital;
-  body = [
-    'Janus and Epimetheus share one orbit around Saturn. One runs about 50 km inside the other, which is less than the width of either moon.',
-    'The inner moon is a little faster and slowly catches up, but it never gets past. As it closes in, the other moon <b>pulls it forward, and that lifts it</b> to the higher, slower orbit. The other one is pulled back and drops to the lower, faster orbit. They swap, then drift apart for another four years.',
-    'On the map, all of that is one point moving along one curve. Each curve is one value of the <b>Hamiltonian</b>, an energy this motion cannot change, so the point stays on its curve. <b>Drag the point</b> to try other orbits.',
-  ];
-  beats = [
-    { id: 'saturn', label: 'Saturn' },
-    { id: 'swap', label: 'Watch a swap' },
+class Coorbital extends Told {
+  scenes = [
+    { id: 'meet', label: 'A swap, seen from above Saturn' },
+    { id: 'swap', label: 'A swap, close up' },
+    { id: 'saturn', label: 'Four years and more' },
     { id: 'scale', label: 'True scale' },
     { id: 'outside', label: 'One lap, 16.7 hours' },
     { id: 'tadpole', label: 'What if: a tadpole' },
@@ -69,12 +64,10 @@ class Coorbital implements Chapter {
   limits =
     'The run has Saturn’s flattening and both moons’ gravity, but no other moons and no Sun. Both orbits are also slightly oval (about 1,000 to 1,500 km in and out) and tilted by under half a degree; the run includes that, the drawing leaves it out. Dragging the point starts two moons on round, flat orbits. The curves are the averaged theory, which is within 2% of the full run on the time between swaps.';
 
-  readonly map: PhaseMap;
-  private app: App | null = null;
-  private beatId: string | null = 'saturn';
+  protected readonly map: PhaseMap;
+  protected override readonly starts: HTMLElement;
   private view: FrameKind = 'ride';
   private real = true;
-  private held = false;
   private point = { phi: Math.PI, da: 0 };
   private track = new Track();
   private worker: Worker | null = null;
@@ -87,7 +80,6 @@ class Coorbital implements Chapter {
   private exag = WIDTH_X;
   private exagTo = WIDTH_X;
   private trueScale = false;
-  private unmount: (() => void) | null = null;
   private readonly janus = makeMoon(RADII.janus, 11, JANUS);
   private readonly epim = makeMoon(RADII.epimetheus, 29, EPIMETHEUS);
   private readonly glowJ = marker(JANUS, 0.034, 0.9);
@@ -100,38 +92,24 @@ class Coorbital implements Chapter {
   private pathKey = '';
   private lastDay = 0;
   private swapAt = -1e9;
-  private readonly badge = h('div', { class: 'overlay scale-badge' });
-  private readonly badgeText = h('span', {});
   private readonly badgeBtn = h('button', { type: 'button', onclick: () => this.setTrueScale(!this.trueScale) });
-  private readonly card = h('div', { class: 'swap-card', role: 'status' });
-  private readonly cardTitle = h('div', { class: 'swap-title' });
-  private readonly cardText = h('div', { class: 'swap-text' });
   private labelJ: HTMLElement | null = null;
   private labelE: HTMLElement | null = null;
 
-  constructor() {
-    this.badge.append(this.badgeText, this.badgeBtn);
-    this.card.append(this.cardTitle, this.cardText);
-    const btn = (text: string, on: () => void, active: () => boolean) => {
-      const b = h('button', { type: 'button', class: 'btn compact', onclick: on }, text);
-      this.mapButtons.push(() => b.setAttribute('aria-pressed', String(active())));
-      return b;
-    };
-    this.map = new PhaseMap(
-      {
-        drag: (phi, da) => this.hold(phi, da),
-        drop: () => this.release(),
-      },
-      h(
-        'div',
-        { class: 'map-buttons', role: 'group', 'aria-label': 'Starting points' },
-        btn('The real moons', () => this.goReal(), () => this.real),
-        btn('Tadpole', () => this.whatIf(85 * DEG, 0), () => !this.real && this.curve.kind === 'tadpole'),
-        btn('Wide horseshoe', () => this.whatIf(Math.PI, 75), () => !this.real && this.curve.kind === 'horseshoe'),
-      ),
+  constructor(words: Words) {
+    super(words);
+    this.badge.append(this.badgeBtn);
+    this.map = new PhaseMap({
+      drag: (phi, da) => this.hold(phi, da),
+      drop: () => this.release(),
+    });
+    this.starts = this.buttons(
+      'Places on the map',
+      ['The real moons', () => this.goReal(), () => this.real],
+      ['Tadpole', () => this.whatIf(85 * DEG, 0), () => !this.real && this.curve.kind === 'tadpole'],
+      ['Wide horseshoe', () => this.whatIf(Math.PI, 75), () => !this.real && this.curve.kind === 'horseshoe'],
     );
   }
-  private readonly mapButtons: (() => void)[] = [];
 
   // ----- runs -----------------------------------------------------------------------------
 
@@ -196,101 +174,57 @@ class Coorbital implements Chapter {
 
   // ----- life cycle -----------------------------------------------------------------------
 
-  enter(app: App): void {
-    this.app = app;
+  protected build(app: App, add: <T extends THREE.Object3D | { object: THREE.Object3D; dispose(): void }>(o: T) => T): void {
     app.scene.setStage({ near: 4, far: 2600 });
-    if (!this.worker) {
-      this.worker = new Worker(new URL('../worker/moons.worker.ts', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e: MessageEvent<Chunk>) => {
-        if (e.data.id === this.runId) this.track.append(e.data.day, e.data.data);
-      };
-    }
+    this.worker = new Worker(new URL('../worker/moons.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<Chunk>) => {
+      if (e.data.id === this.runId) this.track.append(e.data.day, e.data.data);
+    };
     // full-opacity lines in a dimmed colour, so that overlapping segments do not show
     const thin = (color: string) => new FatLine(482, { color: new THREE.Color(color).multiplyScalar(0.5), width: 1.5 });
     this.lines = {
-      haloJ: new Ribbon(482, 0),
-      haloE: new Ribbon(482, 0),
-      pathJ: thin(JANUS),
-      pathE: thin(EPIMETHEUS),
-      trailJ: new Ribbon(TRAIL, 1),
-      trailE: new Ribbon(TRAIL, 1),
-      pull: new FatLine(24, { vertexColors: true, width: 2.5 }),
+      haloJ: add(new Ribbon(482, 0)),
+      haloE: add(new Ribbon(482, 0)),
+      pathJ: add(thin(JANUS)),
+      pathE: add(thin(EPIMETHEUS)),
+      trailJ: add(new Ribbon(TRAIL, 1)),
+      trailE: add(new Ribbon(TRAIL, 1)),
+      pull: add(new FatLine(24, { vertexColors: true, width: 2.5 })),
     };
-    const objs = [this.janus, this.epim, this.glowJ, this.glowE, this.pulseJ, this.pulseE, ...Object.values(this.lines).map((l) => l.object)];
     for (const l of Object.values(this.lines)) l.object.renderOrder = 3;
-    for (const o of objs) app.scene.world.add(o);
-    const stage = app.scene.renderer.domElement.parentElement!;
-    stage.append(this.badge, this.card);
+    for (const o of [this.janus, this.epim, this.glowJ, this.glowE, this.pulseJ, this.pulseE]) add(o);
     const label = (name: string, moon: THREE.Mesh, r: number, place: 'above' | 'below') =>
       app.scene.labels.add(name, () => (moon.visible ? moon.position : null), name.toLowerCase(), { place, radius: () => 1.15 * r * KM * moon.scale.x });
     this.labelJ = label('Janus', this.janus, RADII.janus[0], 'below');
     this.labelE = label('Epimetheus', this.epim, RADII.epimetheus[0], 'above');
-    this.unmount = () => {
-      for (const o of objs) app.scene.world.remove(o);
-      for (const l of Object.values(this.lines!)) l.dispose();
-      this.badge.remove();
-      this.card.remove();
-    };
-    app.scene.onResize = () => this.frameView(0);
     this.pathKey = '';
     this.track = new Track();
     this.real = true;
+    this.fitted = false;
     this.exag = this.exagTo = WIDTH_X;
     this.trueScale = false;
-    app.playing = !prefersReducedMotion();
-    this.beatId = 'saturn';
-    this.goReal();
-    this.setView('ride');
-    app.rate = RIDE;
-    this.cam = 'saturn';
-    this.frameView(0);
   }
 
-  exit(app: App): void {
-    this.unmount?.();
-    this.unmount = null;
-    app.scene.onResize = null;
+  protected override leave(): void {
     this.worker?.terminate();
     this.worker = null;
+    this.track = new Track();
   }
 
-  activeBeat(): string | null {
-    return this.beatId;
-  }
-
-  beat(id: string): void {
+  protected beat(id: string): void {
     const app = this.app!;
     this.beatId = id;
     app.playing = !prefersReducedMotion();
     if (id !== 'scale') this.setTrueScale(false);
-    if (id === 'saturn') {
-      this.goReal();
-      this.setView('ride');
-      app.rate = RIDE;
-      this.look('saturn');
-    } else if (id === 'swap') {
-      this.setView('ride');
-      app.rate = 20;
-      // 70 days before the January 2010 swap
-      this.goReal(967 - 70);
-      this.look('close');
-    } else if (id === 'scale') {
-      this.setView('ride');
-      app.rate = RIDE;
-      if (!this.real) this.goReal();
-      this.look('saturn');
-      this.setTrueScale(true);
-    } else if (id === 'outside') {
-      if (!this.real) this.goReal();
-      this.setView('outside');
-      app.rate = OUTSIDE;
-      this.look('above');
-    } else if (id === 'tadpole') {
-      this.setView('ride');
-      app.rate = RIDE;
-      this.whatIf(85 * DEG, 0);
-      this.look('above');
-    }
+    this.setView(id === 'outside' ? 'outside' : 'ride');
+    app.rate = id === 'swap' ? 20 : id === 'outside' ? OUTSIDE : RIDE;
+    if (id === 'meet') this.goReal(SWAP_2010 - 230);
+    else if (id === 'swap') this.goReal(SWAP_2010 - 70);
+    else if (id === 'saturn') this.goReal();
+    else if (id === 'tadpole') this.whatIf(85 * DEG, 0);
+    else if (!this.real) this.goReal();
+    this.look(id === 'swap' ? 'close' : id === 'outside' || id === 'tadpole' || id === 'meet' ? 'above' : 'saturn');
+    if (id === 'scale') this.setTrueScale(true);
   }
 
   setRate(days: number): void {
@@ -310,7 +244,7 @@ class Coorbital implements Chapter {
     this.app?.notify();
   }
 
-  rateScale(): number {
+  override rateScale(): number {
     if (this.held) return 0;
     if (this.view === 'outside' || this.track.count < 2) return 1;
     // slow down through a close pass
@@ -323,7 +257,7 @@ class Coorbital implements Chapter {
   // ----- camera ---------------------------------------------------------------------------
 
   private cam: 'saturn' | 'above' | 'close' = 'saturn';
-  cameraViews = [
+  protected views = [
     { label: 'Saturn', go: () => this.look('saturn') },
     { label: 'Above', go: () => this.look('above') },
     { label: 'Close pass', go: () => this.look('close') },
@@ -334,11 +268,11 @@ class Coorbital implements Chapter {
     this.frameView();
   }
 
-  private frameView(duration = 1.8): void {
+  protected frameView(duration = 1.8): void {
     const app = this.app!;
     const cam = app.scene.camera;
-    const tan = Math.tan((cam.fov * Math.PI) / 360);
-    const asp = app.scene.freeAspect;
+    const tan = Math.tan((cam.fov * Math.PI) / 360) * app.scene.freeHeight;
+    const asp = app.scene.freeAspect / app.scene.freeHeight;
     if (this.cam === 'close') {
       // where the next close pass happens in the turning frame, seen from outside looking in
       const s = this.nextSwap();
@@ -391,7 +325,7 @@ class Coorbital implements Chapter {
     return out.set(r * Math.cos(angle), 0, -r * Math.sin(angle));
   }
 
-  frame(app: App, dt: number): void {
+  protected update(app: App, dt: number): void {
     const L = this.lines!;
     // ask the worker to stay two swaps ahead
     if (!this.held) {
@@ -458,14 +392,14 @@ class Coorbital implements Chapter {
     this.watchSwap(app);
     this.map.draw(this.point, (b) => (app.day - b >= 0 && ready ? this.track.at(app.day - b) : null), this.held);
     this.map.setCaption(this.caption(phi, da));
-    setText(this.badgeText, this.exag > 1.5 ? `Not to scale: the gap between the orbits is drawn ${num(this.exag)}× wider, the moons ${num(size)}× larger.` : 'True scale. The two orbits merge into one line. The moons are too small to see, so lights mark them.');
+    this.note(this.exag > 1.5 ? `Not to scale: the gap between the orbits is drawn ${num(this.exag)} times too wide, the moons ${num(size)} times too large. The view turns along with them, so each one’s path looks like a long bend.` : 'True scale. The two orbits merge into one line. The moons are too small to see, so lights mark them.');
     setText(this.badgeBtn, this.trueScale ? 'Exaggerate' : 'True scale');
-    for (const b of this.mapButtons) b();
     this.lastDay = app.day;
   }
 
   private waiting(app: App): void {
     this.janus.visible = this.epim.visible = false;
+    this.note('Working out where the two moons go. This takes a moment.');
     // seeking ahead of the worker: hold the clock where it is
     app.dayLimit = app.day;
   }
@@ -537,12 +471,10 @@ class Coorbital implements Chapter {
         this.swapAt = now;
         this.map.pulse();
         const [inner, outer] = s.inner === 'janus' ? ['Janus', 'Epimetheus'] : ['Epimetheus', 'Janus'];
-        setText(this.cardTitle, this.real ? `Swap: ${dmy(s.day)}` : `Swap after ${num(s.day / YEAR, 1)} years`);
-        setText(this.cardText, `${outer} moves out, ${inner} moves in. They come within ${num(s.gap / DEG, 1)}° of each other.`);
+        this.showCard(this.real ? `Swap: ${dmy(s.day)}` : `Swap after ${num(s.day / YEAR, 1)} years`, `${outer} moves out, ${inner} moves in. They never come closer than ${num(Math.round((2 * A_MEAN * Math.sin(s.gap / 2)) / 100) * 100)} km.`, 5);
       }
     }
     const age = (now - this.swapAt) / 1000;
-    this.card.classList.toggle('on', age < 5);
     for (const [p, m] of [[this.pulseJ, this.janus], [this.pulseE, this.epim]] as const) {
       p.visible = age < 1.6;
       p.position.copy(m.position);
@@ -552,7 +484,7 @@ class Coorbital implements Chapter {
   }
 
   private caption(phi: number, da: number): string {
-    if (this.held) return this.curve.kind === 'tadpole' ? 'Tadpole: the gap swings around 60° and never closes.' : 'Horseshoe: the moons will meet and swap.';
+    if (this.held) return this.curve.kind === 'tadpole' ? 'A small loop: these two never meet.' : 'A long loop: these two will meet and swap.';
     const inner = da > 0 ? 'Epimetheus' : 'Janus';
     const rate = Math.abs(averagedRates(phi, da)[0]) / DEG;
     if (Math.abs(da) < 4) return 'The orbits cross here: inner becomes outer.';
@@ -561,7 +493,11 @@ class Coorbital implements Chapter {
 
   // ----- panel ----------------------------------------------------------------------------
 
-  controls(_app: App, b: Binding[]): HTMLElement[] {
+  override controls(): HTMLElement[] {
+    return this.words.graph ? [] : [h('button', { type: 'button', class: 'btn do', onclick: () => (this.beat('meet'), this.app!.notify()) }, 'Watch the swap again')];
+  }
+
+  protected override knobs(_app: App, b: Binding[]): HTMLElement[] {
     return [
       segmented<FrameKind>(
         'Point of view',
@@ -580,46 +516,48 @@ class Coorbital implements Chapter {
     ];
   }
 
-  readout(app: App): ReadoutRow[] {
+  readout(): ReadoutRow[] {
     const { phi, da } = this.point;
-    const lead = phi / DEG;
     const next = this.held ? null : this.nextSwap();
-    const rows: ReadoutRow[] = [
-      { label: 'Inner, faster moon', value: da > 0 ? 'Epimetheus' : 'Janus', color: da > 0 ? EPIMETHEUS : JANUS },
-      { label: 'Janus is ahead by', value: `${num(lead, 1)}°` },
-      { label: 'Gap between the orbits', value: `${num(Math.abs(da), 1)} km` },
-    ];
-    rows.push({ label: 'Next swap', value: next ? (this.real ? my(next.day) : `in ${num((next.day - app.day) / YEAR, 1)} years`) : this.held ? 'let go to run' : '…' });
-    return rows;
+    const gap = { label: da > 0 ? 'Epimetheus is inside by' : 'Janus is inside by', value: `${num(Math.abs(da))} km`, color: da > 0 ? EPIMETHEUS : JANUS };
+    const swap = { label: 'Next swap', value: next ? (this.real ? my(next.day) : `in ${num((next.day - this.app!.day) / YEAR, 1)} years`) : this.curve.kind === 'tadpole' ? 'never' : this.held ? 'let go to run' : '…' };
+    return this.words.graph ? [{ label: 'Janus is ahead by', value: `${num(phi / DEG)}°` }, gap, swap] : [gap, swap];
   }
 
-  extras(_app: App, b: Binding[]): HTMLElement {
+  protected override values(): ReadoutRow[] {
+    const { phi, da } = this.point;
+    return [
+      { label: 'Janus is ahead by', value: `${num(phi / DEG, 1)}°` },
+      { label: 'Gap between the orbits', value: `${num(Math.abs(da), 1)} km` },
+      { label: 'The inner moon gains', value: `${num(Math.abs(averagedRates(phi, da)[0]) / DEG, 2)}° a day` },
+    ];
+  }
+
+  protected override checks(_app: App, b: Binding[]): HTMLElement[] {
     const cells = [h('td', {}, '…'), h('td', {}, '…')];
     const seen = ['Jan 2010', 'Jan 2014'];
     b.push(() => {
       if (this.real) this.track.swaps.slice(0, 2).forEach((s, i) => setText(cells[i]!, dmy(s.day)));
     });
-    return h(
-      'div',
-      { class: 'check-card' },
-      h('div', { class: 'check-title' }, 'Does it match the sky?'),
-      h('p', {}, 'The run starts from where Cassini found the moons on 1 June 2007. Nothing is adjusted after that.'),
+    return [
       h(
-        'table',
-        {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'This run swaps on'), h('th', {}, 'Cassini saw it in'))),
-        h('tbody', {}, ...seen.map((s, i) => h('tr', {}, cells[i]!, h('td', {}, s)))),
+        'div',
+        { class: 'check-card' },
+        h('div', { class: 'check-title' }, 'Does it match the sky?'),
+        h('p', {}, 'The run starts from where Cassini found the moons on 1 June 2007. Nothing is adjusted after that.'),
+        h(
+          'table',
+          {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'This run swaps on'), h('th', {}, 'Cassini saw it in'))),
+          h('tbody', {}, ...seen.map((s, i) => h('tr', {}, cells[i]!, h('td', {}, s)))),
+        ),
       ),
-    );
+    ];
   }
 
-  clock(app: App): { label: string; value: string } {
+  override clock(app: App): { label: string; value: string } {
     if (this.real) return { label: '', value: dmy(app.day, 'short') };
-    return { label: 'T+ ', value: `${num(app.day / YEAR, 2)} years` };
-  }
-
-  frameName(): string {
-    return this.view === 'ride' ? 'Turning with the moons’ average motion' : 'Seen from outside, one lap every 16.7 hours';
+    return { label: 'Time ', value: `${num(app.day / YEAR, 1)} years` };
   }
 
   describe(app: App): string {
@@ -633,6 +571,39 @@ const tmp = new THREE.Vector3();
 const tint = new THREE.Color();
 const one = () => 1;
 
-export function coorbitalChapter(): Chapter {
-  return new Coorbital();
-}
+export const swapStep = () =>
+  new Coorbital({
+    id: 'swap',
+    title: 'Two moons trade places',
+    body: [
+      'Janus and Epimetheus share almost the same orbit. One runs just 50 km inside the other. The inner one is a little faster, so over four years it catches up.',
+      'They never crash. As they close in, they pull on each other. The one behind is pulled forward, and that lifts it to the bigger, slower orbit. The one in front is pulled back and drops to the smaller, faster one. Their orbits have traded <b>sizes</b>.',
+    ],
+    action: '<b>Watch the swap again</b> and follow the moon that is catching up. Does it ever get past?',
+    lead: 'The whole four-year dance fits on one map.',
+    scene: 'meet',
+    graph: false,
+    notes: [
+      'A forward pull adds energy, and an orbit with more energy is larger and slower. So pulling a moon forward makes it fall behind. The orbit sizes jump by 21 km for Janus and 76 km for Epimetheus, in proportion to the other moon’s mass.',
+      'The moons go round Saturn every 16.7 hours. The picture turns along at their average speed, so only the slow drift shows.',
+    ],
+  });
+
+export const swapMapStep = () =>
+  new Coorbital({
+    id: 'swap-map',
+    title: 'The trade is one closed loop',
+    body: [
+      'This map follows both moons with one dot. Left to right is how far Janus is ahead round the orbit. Up and down is the size they trade: how much bigger Janus’s orbit is.',
+      'For four years the dot glides along one side. Then the moons swap, and it glides back along the other.',
+      'The long loop is called a <b>horseshoe</b>. Pairs on the small loops, <b>tadpoles</b>, never meet.',
+    ],
+    action: '<b>Drag the dot</b> onto a small loop and let go. What do the two moons do now?',
+    lead: 'So far everything happened close to Saturn. Far out, somebody else pulls.',
+    scene: 'saturn',
+    graph: true,
+    notes: [
+      'Each curve is one value of the averaged Hamiltonian, an energy this motion cannot change, so the dot stays on its curve. The bright curve that divides horseshoes from tadpoles is the separatrix. The middles of the tadpoles are 60° ahead and behind, the places called L4 and L5.',
+      'The dot and its trail come from the full equations, the curves from the averaged theory.',
+    ],
+  });

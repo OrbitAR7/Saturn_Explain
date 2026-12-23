@@ -10,9 +10,10 @@ import { marker } from '../scene/markers';
 import { Ribbon } from '../scene/ribbon';
 import { KM } from '../scene/saturnBody';
 import { duration, num } from '../ui/format';
-import { segmented, type Binding } from '../ui/widgets';
-import { ChapterBase, checkCard, DEG } from './base';
-import { GLYPHS } from './glyphs';
+import { checkbox, segmented, type Binding } from '../ui/widgets';
+import { farKm } from '../steps/step';
+import { checkCard, DEG } from './base';
+import { Told, type Words } from './told';
 
 const COLOR = INK.dot;
 const UNIT = R * KM;
@@ -24,23 +25,15 @@ const RA = 5.6;
 
 type Flat = 0 | 1 | 20;
 
-class RosetteChapter extends ChapterBase {
-  id = 'rosette';
-  title = 'The rosette';
-  glyph = GLYPHS.rosette;
-  body = [
-    'Around a perfect sphere an orbit closes: the probe comes back to where it started and repeats the same ellipse for ever.',
-    'Saturn is not a sphere. It spins fast and bulges at the equator, so gravity there is a little stronger close in. The probe swings round <b>slightly more than one full turn</b> between one close pass and the next, and the ellipse slowly turns into a rosette.',
-    'The map keeps only the distance and how fast it changes, the radial speed. There the path <b>closes every time</b>. What fails to close is the angle, which the map leaves out. <b>Drag the point</b> to try other orbits.',
-  ];
-  beats = [
-    { id: 'petals', label: 'See the turning (20×)' },
+class RosetteChapter extends Told {
+  scenes = [
+    { id: 'petals', label: 'Bulge 20 times stronger' },
     { id: 'real', label: 'The real Saturn' },
     { id: 'full', label: 'Draw the whole rosette' },
     { id: 'sphere', label: 'If Saturn were a sphere' },
   ];
   rates = [
-    { days: 0.4, label: '10 h/s' },
+    { days: 0.6, label: '14 h/s' },
     { days: 1.5, label: '1.5 d/s' },
     { days: 10, label: '10 d/s' },
     { days: 40, label: '40 d/s' },
@@ -50,9 +43,10 @@ class RosetteChapter extends ChapterBase {
     { text: 'Precession of Prometheus and Pandora: JPL', href: 'https://ssd.jpl.nasa.gov/sats/elem/' },
     { text: 'Ring edges: NASA fact sheet', href: 'https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html' },
   ];
-  limits = 'The probe stays in the plane of the rings. The run has Saturn’s flattening (J2) but not the smaller terms J4 and J6, the moons or the Sun. The table below the live values does include J4 and J6. The map is for one angular momentum, the one this orbit starts with.';
+  limits = 'The probe stays in the plane of the rings. The run has Saturn’s flattening (J2) but not the smaller terms J4 and J6, the moons or the Sun. The comparison with two real moons does include J4 and J6. The map is for one angular momentum, the one this orbit starts with.';
 
-  readonly map: WellMap;
+  protected readonly map: WellMap;
+  protected override readonly starts: HTMLElement;
   private flat: Flat = 20;
   private j = J2 * 20;
   private h = 1;
@@ -65,15 +59,14 @@ class RosetteChapter extends ChapterBase {
   private readonly probe = marker(COLOR, 0.04, 1);
   private readonly buf = new Float32Array(3 * 400);
 
-  constructor() {
-    super();
-    this.map = new WellMap(
-      { drag: (r, v) => this.hold(r, v), drop: () => this.release() },
-      this.buttons(
+  constructor(words: Words) {
+    super(words);
+    this.map = new WellMap({ drag: (r, v) => this.hold(r, v), drop: () => this.release() });
+    this.starts = this.buttons(
+        'Places on the map',
         ['Oval orbit', () => this.reset(), () => Math.abs(this.orbit.rp - RP) < 1e-6],
-        ['Nearly round', () => this.begin(roundRadius(this.h, this.j) * 1.04, 0), () => this.orbit.ra / this.orbit.rp < 1.12],
-        ['Wide', () => this.begin(8.9, 0), () => this.orbit.ra > 8.5],
-      ),
+        ['Nearly round', () => this.go(roundRadius(this.h, this.j) * 1.04, 0), () => this.orbit.ra / this.orbit.rp < 1.12],
+        ['Wide', () => this.go(8.9, 0), () => this.orbit.ra > 8.5],
     );
   }
 
@@ -93,7 +86,7 @@ class RosetteChapter extends ChapterBase {
     for (const o of [this.lines.path, this.lines.trail.object, this.lines.apse.object]) o.renderOrder = 3;
     add(this.probe);
     app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'above', radius: () => 4 });
-    app.scene.labels.add('closest point', () => (this.lines.apse.object.visible ? this.apse(tmp2) : null), 'small', { around: () => ({ middle: app.scene.saturn.position, radius: 0 }) });
+    app.scene.labels.add('long end', () => (this.lines.apse.object.visible ? this.apse(tmp2) : null), '', { around: () => ({ middle: app.scene.saturn.position, radius: 0 }) });
   }
 
   // ----- runs -------------------------------------------------------------------------------
@@ -103,15 +96,15 @@ class RosetteChapter extends ChapterBase {
     this.j = J2 * f;
     this.h = momentum(RP, RA, this.j);
     this.map.setup(this.h, this.j, roundRadius(this.h, this.j));
-    this.note(f === 20 ? 'True sizes and distances. Saturn’s flattening pulls 20× harder here than it really does.' : 'True sizes and distances. The probe is a point of light.');
+    this.note(f === 0 ? 'True sizes and distances. This Saturn pulls like a perfect ball, although it is drawn as it is.' : f === 20 ? 'True sizes and distances. Saturn’s bulge pulls 20 times harder here than it really does, so that the turning shows.' : 'True sizes and distances. The probe is a point of light.');
   }
 
   private reset(): void {
-    this.begin(RP, 0, 0);
+    this.go(RP, 0, 0);
   }
 
   /** Starts a run at distance r with radial speed v, at the present longitude unless told otherwise. */
-  private begin(r: number, v: number, th = this.longitude()): void {
+  private go(r: number, v: number, th = this.longitude()): void {
     const E = v * v / 2 + potential(r, this.h, this.j);
     const t = turning(E, this.h, this.j);
     if (!t) return;
@@ -137,9 +130,9 @@ class RosetteChapter extends ChapterBase {
 
   private hold(r: number, v: number): void {
     this.held = true;
-    if (this.beatId === 'full') this.app!.rate = 1.5;
+    if (this.beatId === 'full') this.app!.rate = 0.6;
     this.beatId = null;
-    this.begin(r, v / SPEED);
+    this.go(r, v / SPEED);
   }
 
   private release(): void {
@@ -148,12 +141,12 @@ class RosetteChapter extends ChapterBase {
     this.app!.notify();
   }
 
-  beat(id: string): void {
+  protected beat(id: string): void {
     const app = this.app!;
     this.beatId = id;
     this.setFlat(id === 'petals' ? 20 : id === 'sphere' ? 0 : 1);
     this.reset();
-    app.rate = id === 'full' ? 40 : 1.5;
+    app.rate = id === 'full' ? 40 : 0.6;
     this.play();
     this.look(id === 'full' ? 'above' : 'side');
   }
@@ -161,7 +154,7 @@ class RosetteChapter extends ChapterBase {
   // ----- camera -----------------------------------------------------------------------------
 
   private cam: 'side' | 'above' | 'low' = 'side';
-  cameraViews = [
+  protected views = [
     { label: 'Orbit', go: () => this.look('side') },
     { label: 'Above', go: () => this.look('above') },
     { label: 'Low', go: () => this.look('low') },
@@ -174,7 +167,7 @@ class RosetteChapter extends ChapterBase {
 
   protected frameView(duration = 1.8): void {
     const up = { side: 42, above: 76, low: 12 }[this.cam];
-    this.flyTo(-8 * DEG, up * DEG, this.fit((this.cam === 'above' ? 1.06 : 1.12) * RA * UNIT), undefined, duration);
+    this.flyTo(-8 * DEG, up * DEG, this.fit((this.cam === 'above' ? 1.06 : 1.14) * Math.max(RA, this.orbit.ra) * UNIT), undefined, duration);
   }
 
   // ----- drawing ----------------------------------------------------------------------------
@@ -184,8 +177,9 @@ class RosetteChapter extends ChapterBase {
   }
 
   private apse(out: THREE.Vector3): THREE.Vector3 {
-    const k = Math.round((this.t0 + this.elapsed / DAYS) / this.orbit.period);
-    return this.put(this.orbit.rp, this.th0 + k * this.orbit.turn, out);
+    // the farthest point of the present trip
+    const k = Math.floor((this.t0 + this.elapsed / DAYS) / this.orbit.period) + 0.5;
+    return this.put(this.orbit.ra, this.th0 + k * this.orbit.turn, out);
   }
 
   /** Works out the whole rosette ahead of time; the clock then decides how much of it shows. */
@@ -246,56 +240,67 @@ class RosetteChapter extends ChapterBase {
 
   private caption(loops: number): string {
     if (this.orbit.rp * R < 140600) return 'This orbit would run into the rings.';
-    if (this.held) return `One loop turns this orbit by ${num(this.extra, 2)}°.`;
-    if (this.flat === 0) return 'A sphere: the map closes, and the orbit closes too.';
-    return `Loop ${num(Math.floor(loops) + 1)}: the map repeats, the orbit has turned ${num(Math.floor(loops) * this.extra, this.extra > 3 ? 0 : 1)}°.`;
+    const trip = num(Math.floor(loops) + 1);
+    if (this.held) return `Each trip turns this orbit by ${num(this.extra, this.extra > 3 ? 0 : 1)}°.`;
+    if (this.flat === 0) return 'A perfect ball: the loop closes, and so does the orbit.';
+    return `Trip ${trip}: the same loop, but the orbit has turned ${num(Math.floor(loops) * this.extra, this.extra > 3 ? 0 : 1)}°.`;
   }
 
   // ----- panel ------------------------------------------------------------------------------
 
+  private bulge(b: Binding[]): HTMLElement {
+    return segmented<Flat>(
+      'Saturn’s bulge',
+      [
+        [0, 'None'],
+        [1, 'Real'],
+        [20, '20 times stronger'],
+      ],
+      () => this.flat,
+      (f) => {
+        this.beatId = null;
+        this.setFlat(f);
+        this.reset();
+        this.play();
+        this.app!.notify();
+      },
+      b,
+    );
+  }
+
   override controls(_app: App, b: Binding[]): HTMLElement[] {
-    return [
-      segmented<Flat>(
-        'Saturn’s flattening',
-        [
-          [0, 'None'],
-          [1, 'Real'],
-          [20, '20×'],
-        ],
-        () => this.flat,
-        (f) => {
-          this.beatId = null;
-          this.setFlat(f);
-          this.reset();
-          this.app!.notify();
-        },
-        b,
-      ),
-    ];
+    return this.words.graph ? [] : [this.bulge(b)];
+  }
+
+  protected override knobs(_app: App, b: Binding[]): HTMLElement[] {
+    return this.words.graph ? [this.bulge(b), checkbox('Draw the energy well under the map', () => this.map.well, (v) => this.map.showWell(v), b)] : [];
   }
 
   readout(): ReadoutRow[] {
-    const p = this.state();
-    const loops = this.extra > 0.01 ? 360 / this.extra : Infinity;
+    const turned = Math.floor(this.elapsed / DAYS / this.orbit.period) * this.extra;
+    if (this.words.graph)
+      return [
+        { label: 'Distance from Saturn', value: farKm(this.state().r * R), color: COLOR },
+        { label: 'Turned so far', value: `${num(turned, this.extra > 3 ? 0 : 1)}°` },
+      ];
+    const loops = this.extra > 0.01 ? 360 / this.extra : 0;
     return [
-      { label: 'Distance', value: `${num(p.r, 2)} Saturn radii`, color: COLOR },
-      { label: 'Turn per loop', value: `${num(this.orbit.turn / DEG, 2)}°` },
-      { label: 'One loop takes', value: duration(this.orbit.period * DAYS) },
-      { label: 'Full rosette after', value: Number.isFinite(loops) ? `${num(loops)} loops` : 'never' },
+      { label: 'Each trip turns the orbit by', value: `${num(this.extra, this.extra > 3 ? 0 : 1)}°` },
+      { label: 'All the way round after', value: loops ? `${num(loops)} trips` : 'never' },
     ];
   }
 
-  extras(): HTMLElement {
+  protected override values(): ReadoutRow[] {
+    return [
+      { label: 'Distance', value: `${num(this.state().r, 2)} Saturn radii` },
+      { label: 'Angle from one close pass to the next', value: `${num(this.orbit.turn / DEG, 2)}°` },
+      { label: 'One loop takes', value: duration(this.orbit.period * DAYS) },
+    ];
+  }
+
+  protected override checks(): HTMLElement[] {
     const row = (name: string, m: { a: number; apsis: number }): [string, string] => [`${name}: ${num(360 / apsidalRate(m.a) / 365.25, 3)} years`, `${num(m.apsis, 3)} years`];
-    return checkCard('Does it match the sky?', 'Two small moons beside the rings are on slightly oval orbits, and those turn as well. Time for one full turn:', ['From Saturn’s flattening', 'Measured (JPL)'], [row('Prometheus', PROMETHEUS), row('Pandora', PANDORA)]);
-  }
-
-  clock(app: App): { label: string; value: string } {
-    return { label: 'T+ ', value: app.day < 100 ? duration(app.day) : `${num(app.day)} d` };
-  }
-
-  frameName(): string {
-    return 'A probe in the plane of the rings';
+    return [checkCard('Does it match the sky?', 'Two small moons beside the rings are on slightly oval orbits, and those turn as well. Time for one full turn:', ['From Saturn’s flattening', 'Measured (JPL)'], [row('Prometheus', PROMETHEUS), row('Pandora', PANDORA)])];
   }
 
   describe(): string {
@@ -309,4 +314,42 @@ const tmp2 = new THREE.Vector3();
 const tint = new THREE.Color();
 const ZERO = new THREE.Vector3();
 
-export const rosetteChapter = () => new RosetteChapter();
+export const bulgeStep = () =>
+  new RosetteChapter({
+    id: 'bulge',
+    title: 'Saturn’s bulge turns an orbit',
+    body: [
+      'So far Saturn was a perfect ball. The real one spins so fast that it bulges round the middle.',
+      'The bulge pulls a little extra when the probe is close. That swings the probe slightly too far round on every trip, so the long end points somewhere new each time. The path draws a flower.',
+      'The size, the shape and the tilt stay as they were. Only the <b>direction</b> changes.',
+    ],
+    action: '<b>Switch the bulge off</b>, then on again. What happens to the long end?',
+    lead: 'What does this look like on the map with the loops?',
+    scene: 'petals',
+    graph: false,
+    notes: [
+      'The path is a rosette, and the turning is called apsidal precession. The main term of the flattening, J2, adds a pull that falls with the fourth power of the distance. The time from one close pass to the next is then no longer the time for one full turn. The probe flies in the plane of the rings here, so the tilt is zero and there is no node to move.',
+      '=turn per trip ≈ 3π J2 (R/p)², &nbsp; p = a(1 − e²)',
+      'The real turning is about 0.8° per trip on this orbit, or once round in 451 trips.',
+    ],
+  });
+
+export const bulgeMapStep = () =>
+  new RosetteChapter({
+    id: 'bulge-map',
+    title: 'A map can miss something',
+    body: [
+      'This is the map from before: distance to the right, moving away above the line, coming closer below.',
+      'The dot goes round the same closed loop on every trip, as if nothing ever changed. Yet the orbit beside it keeps turning.',
+      'Both are right. The map shows only the distance, and the distance does repeat. It leaves out the direction of the orbit, and that is the one thing the bulge changes.',
+    ],
+    action: '<b>Drag the orange dot</b> to another loop and let go. Does that orbit turn as well?',
+    lead: 'The bulge left the shape alone. A heavy neighbour does not.',
+    scene: 'petals',
+    graph: true,
+    notes: [
+      'The curves are levels of equal energy for one angular momentum, the one this orbit starts with. Dropping the angle leaves motion in one dimension inside an effective potential, and that motion is periodic for every orbit that stays bound. The orbit in space closes only if the angle covered per loop is a fraction of a full turn.',
+      '=U(r) = h²/2r² − GM/r − GM J2 R²/2r³',
+      'The outermost curve drawn bright separates orbits that stay from those that leave. The energy well shows the same thing as a ball rolling in a valley.',
+    ],
+  });

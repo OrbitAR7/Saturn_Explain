@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { App } from '../app/App';
 import type { ReadoutRow } from '../app/types';
-import { INK } from '../map/MapCanvas';
 import { VelocityMap, type VelocityView } from '../map/VelocityMap';
 import { circleOf, eccentricity, periapsis, planarAdvance, planarAt, planarFrom, semiMajor, type Planar } from '../physics/kepler';
 import { DAY, SATURN } from '../physics/saturn';
@@ -11,40 +10,27 @@ import { Ribbon } from '../scene/ribbon';
 import { KM } from '../scene/saturnBody';
 import { h } from '../ui/dom';
 import { duration, num } from '../ui/format';
-import { ChapterBase, DEG } from './base';
-import { GLYPHS } from './glyphs';
+import { farKm, GM, OVAL, PATH, PROBE, SATURN_SOURCE, SIZE, SIZE_SOURCE, speedText } from '../steps/step';
+import { DEG } from './base';
+import { Told, type Words } from './told';
 
-const GM = SATURN.gm;
 const R = SATURN.rEq;
-const PROBE = INK.dot;
-const ORBIT = '#94b3c4';
-/** the orbit's plane, tipped up from the rings by this much */
-const TIP = 28 * DEG;
+const ORBIT = PATH;
+/** the orbit stands upright and faces the viewer, so the arrow points the same way here as on the map */
 const P = new THREE.Vector3(1, 0, 0);
-const Q = new THREE.Vector3(0, Math.sin(TIP), -Math.cos(TIP));
-const NORMAL = new THREE.Vector3().crossVectors(P, Q);
+const Q = new THREE.Vector3(0, 1, 0);
+const NORMAL = new THREE.Vector3(0, 0, 1);
 /** the velocity arrow, scene units per km/s */
 const ARROW = 15;
 const N = 361;
 const SPOKES = 24;
 const FAMILY = [0, 0.15, 0.3, 0.45, 0.6, 0.72, 0.82];
 
-/** Periapsis at 3 and apoapsis at 12 Saturn radii, closest on the right. */
-const first = (): Planar => {
-  const [rp, ra] = [3 * R, 12 * R];
-  return { gm: GM, h: Math.sqrt((2 * GM * rp * ra) / (rp + ra)), ex: (ra - rp) / (ra + rp), ey: 0 };
-};
+/** The orbit of the steps before: closest point on top, going round clockwise. */
+const first = (e = OVAL): Planar => ({ gm: GM, h: -Math.sqrt(GM * SIZE * (1 - e * e)), ex: 0, ey: e });
 
-class Hodograph extends ChapterBase {
-  id = 'hodograph';
-  title = 'The hidden circle';
-  glyph = GLYPHS.hodograph;
-  body = [
-    'A probe goes round Saturn on an ellipse. It races past the planet and dawdles far out, so its speed and direction change all the time.',
-    'Now draw only its velocity, as an arrow from one fixed point: its length is the speed. The tip of the arrow runs around <b>a perfect circle</b>. This is true for every ellipse, however stretched. Only the circle’s size and place change.',
-    '<b>Drag the point</b> to give the probe another velocity where it is. The circle and the orbit change together.',
-  ];
-  beats = [
+class Hodograph extends Told {
+  scenes = [
     { id: 'orbit', label: 'One orbit' },
     { id: 'why', label: 'Why a circle?' },
     { id: 'family', label: 'Same energy, other shapes' },
@@ -55,17 +41,17 @@ class Hodograph extends ChapterBase {
     { days: 0.3, label: '7 h/s' },
     { days: 1, label: '1 d/s' },
   ];
-  sources = [
-    { text: 'Saturn’s mass: Cooper et al. 2015', href: 'https://arxiv.org/abs/1406.6492' },
-    { text: 'Saturn’s size: NASA fact sheet', href: 'https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html' },
-  ];
-  limits = 'Saturn is a single point of mass here. Its flattening, its moons and the Sun are left out, and the rings do not stop the probe. The next chapter puts the flattening back, and the circle is then only nearly right. On the map, x is the direction from Saturn to the first orbit’s closest point, and y is a quarter turn further along the orbit.';
+  sources = [SATURN_SOURCE, SIZE_SOURCE];
+  limits = 'Saturn is a single point of mass here. Its flattening, its moons and the Sun are left out, and the rings do not stop the probe. With the flattening put back, the circle is only nearly right.';
 
-  readonly map: VelocityMap;
+  protected readonly map: VelocityMap;
+  protected override readonly starts: HTMLElement;
   private orbit = first();
   private th = 0;
   /** angle covered since the last change */
   private swept = 0;
+  /** the same for the circle on the map, up to once round */
+  private drawn = 0;
   private lastDay = 0;
   private crashed = false;
   private lines!: { path: FatLine; halo: Ribbon; trail: Ribbon; arrow: FatLine; spoke: FatLine; fan: THREE.LineSegments; family: FatLine[] };
@@ -73,15 +59,14 @@ class Hodograph extends ChapterBase {
   private readonly buf = new Float32Array(3 * N);
   private key = '';
 
-  constructor() {
-    super();
-    this.map = new VelocityMap(
-      { drag: (u, v) => this.hold(u, v), drop: () => this.release() },
-      this.buttons(
-        ['Oval orbit', () => this.set(first()), () => Math.abs(eccentricity(this.orbit) - 0.6) < 1e-6],
+  constructor(words: Words) {
+    super(words);
+    this.map = new VelocityMap({ drag: (u, v) => this.hold(u, v), drop: () => this.release() });
+    this.starts = this.buttons(
+        'Places on the map',
+        ['Oval orbit', () => this.set(first()), () => Math.abs(eccentricity(this.orbit) - OVAL) < 1e-6],
         ['Round orbit', () => this.beat('round'), () => eccentricity(this.orbit) < 1e-6],
-        ['Very stretched', () => this.set({ gm: GM, h: Math.sqrt(GM * 8 * R * (1 - 0.85 ** 2)), ex: 0.85, ey: 0 }), () => Math.abs(eccentricity(this.orbit) - 0.85) < 1e-6],
-      ),
+        ['Very stretched', () => this.set(first(0.85)), () => Math.abs(eccentricity(this.orbit) - 0.85) < 1e-6],
     );
   }
 
@@ -104,7 +89,7 @@ class Hodograph extends ChapterBase {
     const v = new THREE.Vector3();
     app.scene.labels.add('probe', () => this.probe.position, 'probe', { place: 'above', radius: () => 9 });
     app.scene.labels.add('velocity', () => this.tip(v), 'probe', { around: () => ({ middle: this.probe.position, radius: 0 }) });
-    this.note('True sizes and distances. The probe is a point of light.');
+    this.note('True sizes and distances. The probe is a point of light, and the rings do not stop it.');
   }
 
   private place(o: Planar, th: number, out: THREE.Vector3): THREE.Vector3 {
@@ -121,6 +106,7 @@ class Hodograph extends ChapterBase {
     this.orbit = o;
     this.th = th;
     this.swept = 0;
+    this.drawn = 7;
     this.crashed = false;
     this.hideCard();
     this.play();
@@ -144,10 +130,11 @@ class Hodograph extends ChapterBase {
 
   private release(): void {
     this.held = false;
+    this.frameView(1.1);
     this.app!.notify();
   }
 
-  beat(id: string): void {
+  protected beat(id: string): void {
     const app = this.app!;
     this.beatId = id;
     app.rate = id === 'why' ? 0.1 : 0.3;
@@ -156,32 +143,44 @@ class Hodograph extends ChapterBase {
       const a = semiMajor(first());
       // same size as the first orbit, from where the probe is now
       const th = Math.atan2(s.y, s.x);
-      this.set({ gm: GM, h: Math.sqrt(GM * a), ex: 0, ey: 0 }, th);
-    } else this.set(first(), id === 'orbit' ? -1.9 : this.th);
-    this.look(id === 'why' ? 'above' : 'side');
+      this.set({ gm: GM, h: -Math.sqrt(GM * a), ex: 0, ey: 0 }, th);
+    } else this.set(first());
+    if (id === 'orbit') this.again();
+    this.look('side');
+  }
+
+  /** Clears the circle and starts it from the closest point. */
+  private again(): void {
+    this.th = eccentricity(this.orbit) > 1e-6 ? Math.atan2(this.orbit.ey, this.orbit.ex) : Math.PI / 2;
+    this.swept = this.drawn = 0;
+    this.crashed = false;
+    this.hideCard();
+    this.play();
+  }
+
+  override controls(): HTMLElement[] {
+    return [h('button', { type: 'button', class: 'btn do', onclick: () => (this.again(), this.app!.notify()) }, 'Draw it again')];
   }
 
   // ----- camera -----------------------------------------------------------------------------
 
-  private cam: 'side' | 'above' | 'ride' = 'side';
-  cameraViews = [
-    { label: 'Orbit', go: () => this.look('side') },
-    { label: 'Face on', go: () => this.look('above') },
+  private cam: 'side' | 'turned' | 'ride' = 'side';
+  protected views = [
+    { label: 'Face on', go: () => this.look('side') },
+    { label: 'From the side', go: () => this.look('turned') },
     { label: 'Saturn', go: () => this.look('ride') },
   ];
 
-  private look(c: 'side' | 'above' | 'ride'): void {
+  private look(c: 'side' | 'turned' | 'ride'): void {
     this.cam = c;
     this.frameView();
   }
 
   protected frameView(duration = 1.8): void {
     if (this.cam === 'ride') return this.flyTo(-12 * DEG, 20 * DEG, this.fit(210), undefined, duration);
-    // the middle of the first ellipse
-    const mid = P.clone().multiplyScalar(-4.0 * R * KM);
-    const tall = this.app!.scene.freeAspect < 1;
-    if (this.cam === 'above') this.flyTo(0, 90 * DEG - TIP, this.fit(520), mid, duration);
-    else this.flyTo(-16 * DEG, tall ? 44 * DEG : 34 * DEG, this.fit(tall ? 500 : 545), mid, duration);
+    const half = Math.min(9e5, semiMajor(this.orbit)) * KM;
+    const mid = new THREE.Vector3(-this.orbit.ex * half, -this.orbit.ey * half, 0);
+    this.flyTo((this.cam === 'turned' ? -48 : -9) * DEG, 12 * DEG, this.fitBox(1.12 * half, 1.22 * half), mid, duration);
   }
 
   // ----- drawing ----------------------------------------------------------------------------
@@ -195,6 +194,7 @@ class Hodograph extends ChapterBase {
       const next = planarAdvance(o, this.th, dt * DAY);
       const step = Math.abs(next - this.th - 2 * Math.PI * Math.round((next - this.th) / (2 * Math.PI)));
       this.swept = Math.min(4, this.swept + step);
+      this.drawn = Math.min(7, this.drawn + step);
       this.th = next;
       if (planarAt(o, next).r < R) {
         this.crashed = true;
@@ -263,6 +263,7 @@ class Hodograph extends ChapterBase {
       th: this.th,
       dir,
       swept: this.swept,
+      drawn: this.drawn,
       marks: this.beatId === 'why' ? SPOKES : 0,
       family: this.beatId === 'family' ? FAMILY.map((e) => ({ ...circleOf({ gm: GM, h: dir * Math.sqrt(GM * a * (1 - e * e)), ex: e * Math.cos(w), ey: e * Math.sin(w) }), color: familyColor(e) })) : [],
       escape: Math.sqrt((2 * GM) / s.r),
@@ -289,45 +290,32 @@ class Hodograph extends ChapterBase {
     if (this.beatId === 'why') return '24 equal angles around Saturn, 24 equal steps on the circle.';
     if (this.beatId === 'family') return 'All these orbits take the same time. Their circles meet at two points.';
     if (eccentricity(o) < 0.02) return 'Round orbit: the circle is centred on zero.';
-    return 'The arrow’s tip stays on the circle.';
+    return this.drawn < 6.28 ? 'The arrow always starts at zero. Its tip is drawing something.' : 'The arrow’s tip stays on the circle.';
   }
 
   // ----- panel ------------------------------------------------------------------------------
 
   readout(): ReadoutRow[] {
-    const o = this.orbit;
-    const s = planarAt(o, this.th);
-    const c = circleOf(o);
+    const s = planarAt(this.orbit, this.th);
     return [
-      { label: 'Speed', value: `${num(Math.hypot(s.u, s.v), 2)} km/s`, color: PROBE },
-      { label: 'Distance from Saturn', value: `${num(s.r / R, 2)} Saturn radii`, color: ORBIT },
-      { label: 'Radius of the circle', value: `${num(c.radius, 2)} km/s` },
-      { label: 'Centre is off zero by', value: `${num(Math.hypot(c.cx, c.cy), 2)} km/s` },
-      { label: 'One orbit takes', value: duration((2 * Math.PI * Math.sqrt(semiMajor(o) ** 3 / GM)) / DAY) },
+      { label: 'Length of the arrow: the speed', value: speedText(Math.hypot(s.u, s.v)), color: PROBE },
+      { label: 'Distance from Saturn', value: farKm(s.r) },
     ];
   }
 
-  extras(): HTMLElement {
-    return h(
-      'div',
-      { class: 'check-card' },
-      h('div', { class: 'check-title' }, 'Why it works'),
-      h('p', {}, 'Gravity falls with the square of the distance, and so does the rate at which the probe turns around Saturn. The two cancel: every degree of turning changes the velocity by the same amount, always towards Saturn. Equal steps that turn steadily make a circle.'),
-      h('p', { class: 'formula' }, 'radius = GM/h,  centre offset = e × GM/h'),
-    );
-  }
-
-  clock(app: App): { label: string; value: string } {
-    return { label: 'T+ ', value: duration(app.day) };
-  }
-
-  frameName(): string {
-    return 'A probe around Saturn, seen from outside';
+  protected override values(): ReadoutRow[] {
+    const c = circleOf(this.orbit);
+    return [
+      { label: 'Eccentricity', value: num(eccentricity(this.orbit), 2) },
+      { label: 'Radius of the circle', value: `${num(c.radius, 2)} km/s` },
+      { label: 'Centre is off zero by', value: `${num(Math.hypot(c.cx, c.cy), 2)} km/s` },
+      { label: 'One orbit takes', value: duration((2 * Math.PI * Math.sqrt(semiMajor(this.orbit) ** 3 / GM)) / DAY) },
+    ];
   }
 
   describe(): string {
     const s = planarAt(this.orbit, this.th);
-    return `Saturn with a probe on an orbit of eccentricity ${num(eccentricity(this.orbit), 2)}, now ${num(s.r / R, 1)} Saturn radii out and moving at ${num(Math.hypot(s.u, s.v), 1)} kilometres per second. On the map the tip of its velocity arrow is on a circle.`;
+    return `Saturn with a probe on an orbit of eccentricity ${num(eccentricity(this.orbit), 2)}, now ${farKm(s.r)} out and moving at ${num(Math.hypot(s.u, s.v), 1)} kilometres per second. On the map the tip of its velocity arrow is on a circle.`;
   }
 }
 
@@ -340,4 +328,21 @@ const tmp = new THREE.Vector3();
 const tint = new THREE.Color();
 const ZERO = new THREE.Vector3();
 
-export const hodographChapter = () => new Hodograph();
+export const circleStep = () =>
+  new Hodograph({
+    id: 'circle',
+    title: 'One more thing: the hidden circle',
+    body: [
+      'The question is answered, but every orbit has one more surprise. The arrow on the probe is its <b>velocity</b>: it points where the probe is going, and it is longer when the probe is faster.',
+      'On the graph the arrow always starts from the same point, zero. As the probe goes round its oval, the arrow swings round too, and its tip draws a perfect circle. Long or round, every orbit does this.',
+    ],
+    action: '<b>Draw it again</b> and compare the two arrows. They always point the same way. Where on the orbit is the arrow longest?',
+    lead: '',
+    scene: 'orbit',
+    graph: true,
+    notes: [
+      'This is the hodograph. Gravity falls with the square of the distance, and so does the rate at which the probe turns around Saturn. The two cancel: every degree of turning changes the velocity by the same amount, always towards Saturn. Equal steps that turn steadily make a circle.',
+      '=radius = GM/h, &nbsp; centre offset = e × GM/h',
+      'Drag the orange point to give the probe another velocity where it is. The circle and the orbit change together. While you drag, the map shows which velocities would escape and which would hit Saturn.',
+    ],
+  });

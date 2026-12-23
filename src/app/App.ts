@@ -1,12 +1,12 @@
 import { prefersReducedMotion, Scene } from '../scene/Scene';
-import { isChapter, type Chapter, type ChapterInfo } from './types';
+import type { Chapter } from './types';
 
 type Listener = () => void;
 
 /** Application state: the clock, the current chapter and the scene. */
 export class App {
   readonly scene: Scene;
-  readonly chapters: ChapterInfo[] = [];
+  readonly chapters: Chapter[] = [];
   chapterIndex = -1;
   /** simulated time since the chapter's start, days */
   day = 0;
@@ -24,8 +24,7 @@ export class App {
   }
 
   get chapter(): Chapter | null {
-    const c = this.chapters[this.chapterIndex];
-    return c && isChapter(c) ? c : null;
+    return this.chapters[this.chapterIndex] ?? null;
   }
 
   subscribe(fn: Listener): void {
@@ -51,7 +50,7 @@ export class App {
 
   goTo(index: number): void {
     const next = this.chapters[index];
-    if (!next || !isChapter(next)) return;
+    if (!next) return;
     this.chapter?.exit(this);
     this.scene.labels.clear();
     this.chapterIndex = index;

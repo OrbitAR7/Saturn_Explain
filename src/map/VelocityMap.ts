@@ -12,6 +12,8 @@ export interface VelocityView {
   dir: number;
   /** angle already covered, for the trail */
   swept: number;
+  /** how much of the circle has been drawn, as an angle behind the point */
+  drawn: number;
   /** longitudes to mark, or none */
   marks: number;
   family: { radius: number; cx: number; cy: number; color: string }[];
@@ -27,20 +29,19 @@ export class VelocityMap extends MapCanvas {
   private limits = 0;
   private lastDraw = 0;
 
-  constructor(on: MapEvents, footer: HTMLElement) {
+  constructor(on: MapEvents) {
     super(
       {
-        title: 'The same motion, drawn as velocity',
+        title: 'The arrow on its own',
         tag: 'Computed in your browser from the orbit shown.',
         region: 'Velocity map',
         aria: 'Map of the probe’s velocity. Drag the point, or use the arrow keys, to give the probe another velocity.',
-        x: [-15, 15],
-        y: [-9.5, 21],
+        x: [-8, 21],
+        y: [-13.5, 13.5],
         square: true,
         step: [0.5, 0.5],
       },
       on,
-      footer,
     );
   }
 
@@ -59,9 +60,9 @@ export class VelocityMap extends MapCanvas {
     const all = (lo: number, hi: number) => {
       const out: number[] = [];
       for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
-      return ticks(out);
+      return ticks(out, true);
     };
-    this.axes(g, { x: all(from[0], to[0]), y: all(from[1], to[1]), xName: 'x velocity (km/s)', yName: 'y velocity (km/s)' });
+    this.axes(g, { x: all(from[0], to[0]), y: all(from[1], to[1]), xName: 'moving left or right (km/s)', yName: 'moving down or up (km/s)' });
     // zero
     const [x, y] = this.px(0, 0).map((v) => Math.round(v) + 0.5) as [number, number];
     g.strokeStyle = css(INK.contour);
@@ -105,22 +106,25 @@ export class VelocityMap extends MapCanvas {
 
     const c = o.circle;
     const [cx, cy] = this.px(c.cx, c.cy);
-    g.beginPath();
-    g.arc(cx, cy, c.radius * s, 0, 7);
-    g.strokeStyle = INK.curve;
-    g.lineWidth = 1.8;
-    g.stroke();
-    this.avoidCircle(cx, cy, c.radius * s);
-    // the centre
-    g.strokeStyle = INK.text;
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(cx - 5, cy);
-    g.lineTo(cx + 5, cy);
-    g.moveTo(cx, cy - 5);
-    g.lineTo(cx, cy + 5);
-    g.stroke();
-    this.avoid(cx - 5, cy, cx + 5, cy);
+    const whole = o.drawn >= 2 * Math.PI;
+    if (whole) {
+      g.beginPath();
+      g.arc(cx, cy, c.radius * s, 0, 7);
+      g.strokeStyle = INK.curve;
+      g.lineWidth = 1.8;
+      g.stroke();
+      this.avoidCircle(cx, cy, c.radius * s);
+      // the centre
+      g.strokeStyle = INK.text;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(cx - 5, cy);
+      g.lineTo(cx + 5, cy);
+      g.moveTo(cx, cy - 5);
+      g.lineTo(cx, cy + 5);
+      g.stroke();
+      this.avoid(cx - 5, cy, cx + 5, cy);
+    } else if (o.drawn > 0.02) this.track(g, 120, (i) => o.at(o.th - (o.dir * o.drawn * i) / 119), false);
     for (let k = 0; k < o.marks; k++) {
       const [x, y] = this.px(...o.at((2 * Math.PI * k) / o.marks));
       g.fillStyle = INK.curve;
@@ -145,7 +149,7 @@ export class VelocityMap extends MapCanvas {
     g.arc(...O, 2.5, 0, 7);
     g.fill();
     this.dot(g);
-    if (Math.hypot(cx - O[0], cy - O[1]) > 26) this.tag(g, 'centre', [[cx + 10, cy, 'left'], [cx - 10, cy, 'right'], [cx, cy - 17], [cx, cy + 17]]);
+    if (whole && Math.hypot(cx - O[0], cy - O[1]) > 26) this.tag(g, 'centre of the circle', [[cx + 10, cy, 'left'], [cx - 10, cy, 'right'], [cx, cy - 17], [cx, cy + 17]]);
     if (this.limits > 0.5) {
       const [l, t, W, H] = this.plot;
       const along: Place[] = [0.55, -0.55, 0.8, -0.8, 0.3, -0.3].map((k) => [O[0] + k * o.escape * s * Math.cos(o.th), O[1] - k * o.escape * s * Math.sin(o.th)]);

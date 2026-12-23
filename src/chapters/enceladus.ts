@@ -14,8 +14,8 @@ import { Ribbon } from '../scene/ribbon';
 import { duration, num } from '../ui/format';
 import { segmented, slider, type Binding } from '../ui/widgets';
 import type { Grid, Job } from '../worker/lifetimes.worker';
-import { ChapterBase, DEG } from './base';
-import { GLYPHS } from './glyphs';
+import { DEG } from './base';
+import { Told, type Words } from './told';
 
 const COLOR = INK.dot;
 const ELLIPSE = '#a9c3cc';
@@ -47,17 +47,8 @@ const daysColor = (d: number): RGB => ramp(DAYS_RAMP, daysPlace(d));
 
 type Frame = 'turning' | 'still';
 
-class Enceladus extends ChapterBase {
-  id = 'enceladus';
-  title = 'Enceladus lets nothing stay';
-  glyph = GLYPHS.enceladus;
-  body = [
-    'Enceladus is a small moon with an ocean under its ice, so people want a spacecraft in orbit around it. The trouble is Saturn, 238,000 km away and five million times heavier.',
-    'Start on a round orbit 48 km up, tilted by 65°. Saturn’s pull stretches it a little more on every lap. The orbit keeps its size and turns <b>from round to oval</b>, until its low point is underground.',
-    'The map shows every starting shape for this size and tilt: round in the middle, more oval towards the rim. The colour is <b>how long the spacecraft lasts</b>. <b>Drag the point</b> to pick another start.',
-    'The long-lived start is the best of about 3,200 tried. At 65°, a finer search finds longer ones, one of them lasting more than 19 days.',
-  ];
-  beats = [
+class Enceladus extends Told {
+  scenes = [
     { id: 'crash', label: 'Round start, 65°' },
     { id: 'best', label: 'A long-lived start' },
     { id: 'polar', label: 'Over the poles' },
@@ -66,6 +57,7 @@ class Enceladus extends ChapterBase {
   rates = [
     { days: 0.02, label: '29 min/s' },
     { days: 0.08, label: '2 h/s' },
+    { days: 0.16, label: '4 h/s' },
     { days: 0.25, label: '6 h/s' },
     { days: 1, label: '1 d/s' },
   ];
@@ -75,7 +67,8 @@ class Enceladus extends ChapterBase {
   ];
   limits = 'Hill’s equations: Enceladus goes round Saturn on a circle, and Saturn is far enough away for its pull to change evenly across the orbit. Enceladus’s own J2 and C22 are included, scaled to its mean radius of 252.1 km. Left out are its smaller unevenness, the other moons, the jets and any engine burns. Every start on the map crosses the equator northward on the side facing away from Saturn; another starting place changes the times by hours to days. The direction of the closest point is measured from there. Thin curves are the averaged theory.';
 
-  readonly map: ShapeMap;
+  protected readonly map: ShapeMap;
+  protected override readonly starts: HTMLElement;
   private a = 300;
   private tilt = 65 * DEG;
   private start = { x: 0, y: 0 };
@@ -96,22 +89,23 @@ class Enceladus extends ChapterBase {
   private readonly buf = new Float32Array(3 * 6000);
   private moon: THREE.Mesh | null = null;
 
-  constructor() {
-    super();
+  constructor(words: Words) {
+    super(words);
     this.map = new ShapeMap(
       {
-        title: 'How long does each start last?',
+        title: 'How many days does each start last?',
         tag: 'Each point is a full flight, computed in your browser. The picture sharpens as more flights finish.',
         region: 'Map of starting orbits',
         bar: true,
         aria: 'Map of starting orbit shapes around Enceladus, coloured by days until impact. Distance from the middle is eccentricity, the angle is the direction of the closest point. Drag the point, or use the arrow keys, to pick a start.',
       },
       { drag: (x, y) => this.hold(...this.map.toShape(x, y)), drop: () => this.release() },
-      this.buttons(
+    );
+    this.starts = this.buttons(
+        'Places on the map',
         ['Round start', () => this.launch(0, 0), () => this.start.x === 0 && this.start.y === 0],
         ['Long-lived', () => this.toBest(), () => this.bestWanted],
         ['Fly it again', () => this.launch(this.start.x, this.start.y), () => false],
-      ),
     );
   }
 
@@ -139,7 +133,9 @@ class Enceladus extends ChapterBase {
     add(this.hit);
     add(this.ring);
     app.scene.labels.add('spacecraft', () => (this.craft.visible ? this.craft.position : null), 'probe', { place: 'above', radius: () => 1 });
-    app.scene.labels.add('impact', () => (this.hit.visible ? this.hit.position : null), 'small', { place: 'below', radius: () => 1.5 });
+    app.scene.labels.add('Enceladus', () => ZERO, '', { place: 'below', radius: () => S });
+    app.scene.labels.add('Saturn', () => tmp2.copy(app.scene.saturn.position).setY(75), '');
+    app.scene.labels.add('hits the ice', () => (this.hit.visible ? this.hit.position : null), 'small', { place: 'below', radius: () => 1.5 });
   }
 
   protected override leave(): void {
@@ -178,8 +174,8 @@ class Enceladus extends ChapterBase {
       K: Math.cos(this.tilt) ** 2,
       J: flattening(ENCELADUS.gm, ENCELADUS.j2, RE, (2 * Math.PI) / (ENCELADUS.period * 86400), this.a),
       rim,
-      rimText: `touches the ground at ${num(rim, 2)}`,
-      bar: { title: 'days to impact', color: (u) => ramp(DAYS_RAMP, u), ticks: [0, 1, 2, 5, 10, LONGEST].map((v) => [daysPlace(v), v === LONGEST ? `${v}+` : `${v}`]) },
+      rimText: `at ${num(rim, 2)} it touches the ground`,
+      bar: { title: 'days', color: (u) => ramp(DAYS_RAMP, u), ticks: [0, 1, 2, 5, 10, LONGEST].map((v) => [daysPlace(v), v === LONGEST ? `${v}+` : `${v}`]) },
       paintOver: (x, y) => {
         if (!g) return INK.block;
         // smooth between the four flights around this place
@@ -241,9 +237,9 @@ class Enceladus extends ChapterBase {
     this.app!.notify();
   }
 
-  beat(id: string): void {
+  protected beat(id: string): void {
     this.beatId = id;
-    this.app!.rate = id === 'low' ? 0.25 : 0.08;
+    this.app!.rate = 0.16;
     const tilt = { crash: 65, best: 65, polar: 90, low: 30 }[id]! * DEG;
     this.setup(300, tilt);
     this.launch(0, 0);
@@ -261,7 +257,7 @@ class Enceladus extends ChapterBase {
   // ----- camera -----------------------------------------------------------------------------
 
   private cam: 'orbit' | 'side' | 'far' = 'orbit';
-  cameraViews = [
+  protected views = [
     { label: 'Orbit', go: () => this.look('orbit') },
     { label: 'Over the top', go: () => this.look('side') },
     { label: 'With Saturn', go: () => this.look('far') },
@@ -317,7 +313,7 @@ class Enceladus extends ChapterBase {
     this.craft.visible = !past;
     this.moon!.rotation.y = spin;
     const away = spin + Math.PI;
-    this.note(`Enceladus and the orbit are to scale, and Saturn has its true size in the sky.${this.frameKind === 'turning' ? ' The sunlight is held still in this view.' : ''}`);
+    this.note(`Enceladus and the orbit are to scale, and Saturn has its true size in the sky.${this.frameKind === 'turning' ? ' The view turns with Enceladus, so Saturn stays in place.' : ''}`);
     app.scene.saturn.position.set(Math.cos(away), 0, -Math.sin(away)).multiplyScalar(ENCELADUS.a / 10 / NEARER);
     app.scene.saturn.scale.setScalar(100 / NEARER);
 
@@ -357,7 +353,7 @@ class Enceladus extends ChapterBase {
       this.crashed = true;
       this.crashAt = performance.now();
       this.map.pulse();
-      this.showCard(f.impact > 0.1 ? `Impact after ${num(f.impact, 1)} days` : 'Impact on the first lap', `Its size never changed. Its shape did: eccentricity ${num(Math.hypot(this.start.x, this.start.y), 2)} at the start, ${num(o.e, 2)} at the end.`);
+      this.showCard(f.impact > 0.1 ? `It hits the ice after ${num(f.impact, 1)} days` : 'It hits the ice on the first trip', `Its size never changed. Its shape did: eccentricity ${num(Math.hypot(this.start.x, this.start.y), 2)} at the start, ${num(o.e, 2)} at the end.`);
     }
     if (this.crashed) {
       const age = (performance.now() - this.crashAt) / 1400;
@@ -369,7 +365,7 @@ class Enceladus extends ChapterBase {
     if (f.impact === Infinity && app.day >= app.dayLimit - 1e-6 && !this.held && !this.crashed) {
       this.crashed = true;
       this.crashAt = -1e9;
-      this.showCard(`Still up after ${LONGEST} days`, 'At this tilt Saturn’s pull swings the shape back and forth without letting it grow.');
+      this.showCard(`Still up after ${LONGEST} days`, 'At this tilt Saturn stretches the orbit a little, then lets it go back.');
     }
 
     const shape = { x: o.e * Math.cos(o.w), y: o.e * Math.sin(o.w) };
@@ -405,27 +401,36 @@ class Enceladus extends ChapterBase {
 
   private caption(): string {
     const f = this.flight!;
-    const life = f.impact === Infinity ? `stays up for all ${LONGEST} days` : f.impact < 0.1 ? 'hits on the first lap' : `hits after ${num(f.impact, 1)} days`;
+    const life = f.impact === Infinity ? `stays up for all ${LONGEST} days` : f.impact < 0.1 ? 'hits on the first trip' : `hits after ${num(f.impact, 1)} days`;
     if (this.held) return `This start ${life}.`;
-    if (this.crashed) return f.impact === Infinity ? 'Still in orbit.' : 'The shape reached the rim: impact.';
+    if (this.crashed) return f.impact === Infinity ? 'Still in orbit.' : 'The dot reached the rim, and the spacecraft hit the ice.';
     if (!this.grid || (this.bestWanted && !this.pick)) return 'Flying every start on the map…';
-    return `${this.start.x || this.start.y ? 'This start' : 'Round start: it'} ${life}.`;
+    return `${this.start.x || this.start.y ? 'This start' : 'A round start'} ${life}.`;
   }
 
   // ----- panel ------------------------------------------------------------------------------
 
+  private change(a: number, tilt: number): void {
+    this.beatId = null;
+    this.setup(a, tilt);
+    const r = Math.hypot(this.start.x, this.start.y);
+    const k = r > 0.98 * this.rim ? (0.98 * this.rim) / r : 1;
+    this.launch(this.start.x * k, this.start.y * k);
+    this.app!.notify();
+  }
+
+  private tilts(b: Binding[], most: number): HTMLElement {
+    return slider('Tilt against Enceladus’s equator', 0, most, 1, () => Math.round(this.tilt / DEG), (v) => this.change(this.a, v * DEG), (v) => `${num(v)}°`, b, most > 90 ? 'Above 90° it goes round backwards.' : undefined).root;
+  }
+
   override controls(_app: App, b: Binding[]): HTMLElement[] {
-    const change = (a: number, tilt: number) => {
-      this.beatId = null;
-      this.setup(a, tilt);
-      const r = Math.hypot(this.start.x, this.start.y);
-      const k = r > 0.98 * this.rim ? (0.98 * this.rim) / r : 1;
-      this.launch(this.start.x * k, this.start.y * k);
-      this.app!.notify();
-    };
+    return this.words.graph ? [] : [this.tilts(b, 90)];
+  }
+
+  protected override knobs(_app: App, b: Binding[]): HTMLElement[] {
     return [
-      slider('Tilt against the equator', 0, 180, 1, () => Math.round(this.tilt / DEG), (v) => change(this.a, v * DEG), (v) => `${num(v)}°`, b, 'Above 90° it goes round backwards.').root,
-      slider('Average height', 30, 150, 1, () => Math.round(this.a - RE), (v) => change(v === 48 ? 300 : RE + v, this.tilt), (v) => `${num(v)} km`, b).root,
+      ...(this.words.graph ? [this.tilts(b, 180)] : []),
+      slider('Average height', 30, 150, 1, () => Math.round(this.a - RE), (v) => this.change(v === 48 ? 300 : RE + v, this.tilt), (v) => `${num(v)} km`, b).root,
       segmented<Frame>(
         'Point of view',
         [
@@ -444,24 +449,24 @@ class Enceladus extends ChapterBase {
 
   readout(): ReadoutRow[] {
     const o = ellipse(now);
-    const height = (Math.hypot(now[0]!, now[1]!, now[2]!) - 1) * RE;
     const low = (o.a * (1 - o.e) - 1) * RE;
-    const f = this.flight!;
+    const life = this.flight!.impact;
     return [
-      { label: 'Height now', value: `${num(Math.max(0, height), 1)} km`, color: COLOR },
-      { label: 'Lowest point of this lap', value: low > 0 ? `${num(low, 1)} km` : 'underground', color: ELLIPSE },
-      { label: 'Eccentricity', value: num(o.e, 3) },
-      { label: 'Tilt', value: `${num(o.i / DEG, 1)}°` },
-      { label: 'Time to impact', value: f.impact === Infinity ? `over ${LONGEST} d` : duration(Math.max(0, f.impact - this.app!.day)) },
+      { label: this.words.graph ? 'This start lasts' : 'What happens', value: life === Infinity ? `still up after ${LONGEST} days` : life < 0.1 ? 'hits on the first trip' : this.words.graph ? `${num(life, 1)} days` : `hits the ice after ${num(life, 1)} days` },
+      { label: 'Eccentricity now', value: num(o.e, 2), color: ELLIPSE },
+      { label: 'Lowest point of this trip', value: low > 0.5 ? `${num(low)} km up` : 'underground' },
     ];
   }
 
-  clock(app: App): { label: string; value: string } {
-    return { label: 'T+ ', value: duration(app.day) };
-  }
-
-  frameName(): string {
-    return this.frameKind === 'turning' ? 'Turning with Enceladus, Saturn stays put' : 'Not turning, Saturn goes round every 33 hours';
+  protected override values(): ReadoutRow[] {
+    const o = ellipse(now);
+    const height = (Math.hypot(now[0]!, now[1]!, now[2]!) - 1) * RE;
+    return [
+      { label: 'Height now', value: `${num(Math.max(0, height), 1)} km` },
+      { label: 'Average height of this trip', value: `${num((o.a - 1) * RE, 1)} km` },
+      { label: 'Tilt now', value: `${num(o.i / DEG, 1)}°` },
+      { label: 'Time left', value: this.flight!.impact === Infinity ? `over ${LONGEST} days` : duration(Math.max(0, this.flight!.impact - this.app!.day)) },
+    ];
   }
 
   describe(): string {
@@ -475,6 +480,43 @@ const FACING = -114 * DEG;
 const now = new Float64Array(6);
 const pt = new Float64Array(3);
 const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+const ZERO = new THREE.Vector3();
 const tint = new THREE.Color();
 
-export const enceladusChapter = () => new Enceladus();
+export const stretchStep = () =>
+  new Enceladus({
+    id: 'stretch',
+    title: 'A heavy neighbour stretches an orbit',
+    body: [
+      'Enceladus is a small moon with an ocean under its ice, so people would like to keep a spacecraft in orbit around it. But Saturn is next door, and five million times heavier.',
+      'This spacecraft starts on a circle, tilted by 65°. On every trip Saturn’s pull stretches the circle a little more. The size stays the same, but the <b>shape</b> goes from round to oval, until the low end is underground.',
+    ],
+    action: '<b>Lower the tilt</b> to about 30° and watch again. Does the spacecraft still hit the ice?',
+    lead: 'Would a different start last longer?',
+    scene: 'crash',
+    graph: false,
+    notes: [
+      'Saturn pulls the near side of the orbit harder than the far side. Averaged over many trips, that tidal pull trades tilt for eccentricity while the semi-major axis and (1 − e²) cos² i stay nearly fixed. It is the Kozai-Lidov effect, and it needs a tilt above about 39°. Enceladus’s own flattening works against it, so here the change comes a little above 50°.',
+      'Shape and tilt trade places a little here as well: on average the tilt drops by about half a degree as the orbit gets more oval.',
+    ],
+  });
+
+export const stretchMapStep = () =>
+  new Enceladus({
+    id: 'stretch-map',
+    title: 'A map of every start',
+    body: [
+      'This map shows shape, which is what Saturn’s pull changes here. The middle is a circle, and farther out is more oval. The angle shows where the closest point lies. At the rim, that point touches the ground.',
+      'Every place is one way to start. Dark ones last hours, pale ones days, blue ones ten days or more.',
+      'The orange dot is the orbit now. Watch it drift out to the rim.',
+    ],
+    action: '<b>Drag the dot</b> to a pale or blue place and let go. How many more days do you get?',
+    lead: 'The spacecraft is far too light to pull back. What if two moons pull on each other?',
+    scene: 'crash',
+    graph: true,
+    notes: [
+      'The two directions on the map are e cos ω and e sin ω, the eccentricity vector, with the angle measured along the orbit from where it crosses Enceladus’s equator going north. The map is computed for one size and one tilt, 65° to begin with. The longest-lived start offered here is the best of about 3,200 tried. A finer search at 65° finds longer ones, one of them lasting more than 19 days.',
+      'The thin curves are the averaged theory. The dot follows them only roughly, because Enceladus’s orbit takes just 33 hours and the spacecraft goes round only about ten times in that time.',
+    ],
+  });

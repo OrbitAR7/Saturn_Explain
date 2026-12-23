@@ -8,11 +8,6 @@ export interface ReadoutRow {
   color?: string;
 }
 
-export interface Beat {
-  id: string;
-  label: string;
-}
-
 export interface Rate {
   days: number;
   label: string;
@@ -23,20 +18,18 @@ export interface SourceLink {
   href: string;
 }
 
-/** A chapter that is listed but not built yet. */
-export interface ChapterInfo {
+export interface Chapter {
+  /** also its name in the address: ?step=id */
   id: string;
   title: string;
-  /** SVG path data on a 24 by 24 grid: the shape of the chapter's map */
-  glyph: readonly string[];
-}
-
-export interface Chapter extends ChapterInfo {
   /** paragraphs; only <b>, <i>, <sub>, <sup> markup */
   body: string[];
-  beats: Beat[];
-  activeBeat(): string | null;
-  beat(id: string): void;
+  /** the one thing to do, and what to notice */
+  action: string;
+  /** the sentence that leads on to the next step */
+  lead: string;
+  /** what the closed "Go deeper" section holds, above the limits and sources */
+  deeper(app: App, bindings: Binding[]): HTMLElement[];
   rates: Rate[];
   setRate?(days: number): void;
   enter(app: App): void;
@@ -45,9 +38,8 @@ export interface Chapter extends ChapterInfo {
   frame(app: App, dt: number): void;
   controls(app: App, bindings: Binding[]): HTMLElement[];
   readout(app: App): ReadoutRow[];
-  extras?(app: App, bindings: Binding[]): HTMLElement | null;
-  /** the map panel */
-  map: { root: HTMLElement };
+  /** the graph, for the steps that show one */
+  graph?: { root: HTMLElement } | null;
   /** a text equivalent of what the scene shows now */
   describe(app: App): string;
   /** what the clock and the frame line in the top bar say */
@@ -58,8 +50,4 @@ export interface Chapter extends ChapterInfo {
   limits: string;
   /** multiplies the time rate (slow motion through a swap, or 0 to hold) */
   rateScale(): number;
-}
-
-export function isChapter(c: ChapterInfo): c is Chapter {
-  return 'enter' in c;
 }
